@@ -220,14 +220,107 @@ function firTokenProblema(array $firma, array $doc): ?string
 
 function firPrepararFirma(array $doc, array $firma): array
 {
+    // Recuadro del sello: el de la cuadricula fija (formularios 1-8) o, en la
+    // firma libre de PDFs, la pagina y posicion que eligio el administrador.
     $rects = eqrRectsFirma();
-    $signer = new PdfSigner();
-    $prep = $signer->preparar(firDocPath($doc['codigo']), firDocStatePath($doc['codigo']), [
+    $rect = $rects[(int)$firma['orden']]['rect'];
+    $firmante = [
         'nombre' => $firma['nombre'], 'cedula' => $firma['cedula'],
-        'rol' => $firma['rol'], 'rect' => $rects[(int)$firma['orden']]['rect'],
+        'rol' => $firma['rol'],
         'qrMatrix' => eqrQrSelloFirma($firma),
-    ]);
+    ];
+    if (!empty($firma['firma_rect'])) {
+        $r = array_map('floatval', preg_split('/\s+/', trim((string)$firma['firma_rect'])) ?: []);
+        if (count($r) === 4) { $rect = $r; }
+        if (!empty($firma['pagina'])) { $firmante['pagina'] = (int)$firma['pagina']; }
+    }
+    $firmante['rect'] = $rect;
+    $signer = new PdfSigner();
+    $prep = $signer->preparar(firDocPath($doc['codigo']), firDocStatePath($doc['codigo']), $firmante);
     return ['bytesB64' => base64_encode($prep['bytesAFirmar'])];
+}
+
+// =====================================================================
+//  FIRMA LIBRE: un PDF subido por el admin, con firmantes y posiciones
+//  elegidas a mano. Reutiliza todo el circuito fir_ (formulario_id = 0).
+// =====================================================================
+
+/** Codigo unico PDF-AAAAMMDD-XXXX para documentos libres. */
+function firCodigoLibre(PDO $db): string
+{
+    for ($i = 0; $i < 20; $i++) {
+        $codigo = 'PDF-' . date('Ymd') . '-' . strtoupper(substr(bin2hex(random_bytes(3)), 0, 4));
+        $stmt = $db->prepare("SELECT 1 FROM fir_documentos WHERE codigo = ?");
+        $stmt->execute([$codigo]);
+        if (!$stmt->fetch()) { return $codigo; }
+    }
+    throw new RuntimeException('No se pudo generar un código único.');
+}
+
+/**
+ * Posiciones del sello para la firma libre: cuadricula de 9 zonas.
+ * Devuelve el /Rect en coordenadas PDF para una pagina dada (de inspeccionar()).
+ */
+function firRectLibre(array $pag, string $posicion): array
+{
+    $w = 180.0; $h = 61.0; $mx = 35.0; $my = 30.0;
+    $x0 = (float)$pag['x0']; $y0 = (float)$pag['y0'];
+    $ancho = (float)$pag['ancho']; $alto = (float)$pag['alto'];
+    $xs = [
+        'izquierda' => $x0 + $mx,
+        'centro' => $x0 + ($ancho - $w) / 2,
+        'derecha' => $x0 + $ancho - $mx - $w,
+    ];
+    $ys = [
+        'arriba' => $y0 + $alto - $my - $h,
+        'medio' => $y0 + ($alto - $h) / 2,
+        'abajo' => $y0 + $my,
+    ];
+    [$fila, $col] = array_pad(explode('-', $posicion, 2), 2, '');
+    if (!isset($ys[$fila]) || !isset($xs[$col])) {
+        throw new InvalidArgumentException('Posición de firma no válida.');
+    }
+    $x = max($x0 + 5, $xs[$col]);
+    $y = max($y0 + 5, $ys[$fila]);
+    return [round($x, 2), round($y, 2), round($x + $w, 2), round($y + $h, 2)];
+}
+
+/**
+ * Crea el documento de firma libre: valida e inspecciona el PDF, calcula el
+ * recuadro de cada firmante y arma el circuito normal (firma 1 con token ya).
+ * @param array $firmantes [['nombre','cedula','correo','cargo','pagina','posicion'], ...] EN ORDEN
+ * @return array ['documento_id'=>int, 'codigo'=>string, 'token'=>string]
+ */
+function firCrearPdfLibre(PDO $db, string $titulo, array $firmantes, string $pdfBytes): array
+{
+    $insp = (new PdfSigner())->inspeccionar($pdfBytes);   // lanza si no es firmable
+    $codigo = firCodigoLibre($db);
+
+    $lista = [];
+    $rectsPorOrden = [];
+    $orden = 0;
+    foreach ($firmantes as $f) {
+        $orden++;
+        $pagina = (int)($f['pagina'] ?? 0);
+        if (!isset($insp['paginas'][$pagina])) {
+            throw new RuntimeException("El PDF no tiene la página $pagina (firmante $orden).");
+        }
+        $rect = firRectLibre($insp['paginas'][$pagina], (string)($f['posicion'] ?? ''));
+        $rectsPorOrden[$orden] = ['pagina' => $pagina, 'rect' => implode(' ', $rect)];
+        $lista[] = [
+            'rol' => 'firmante',
+            'etiqueta' => trim((string)($f['cargo'] ?? '')) !== '' ? trim((string)$f['cargo']) : 'Firmante ' . $orden,
+            'nombre' => $f['nombre'], 'cedula' => $f['cedula'],
+            'correo' => $f['correo'], 'cargo' => trim((string)($f['cargo'] ?? '')),
+        ];
+    }
+
+    $r = firCrearDocumento($db, $codigo, 0, $titulo, null, $lista, $pdfBytes);
+    $upd = $db->prepare("UPDATE fir_firmas SET pagina = ?, firma_rect = ? WHERE documento_id = ? AND orden = ?");
+    foreach ($rectsPorOrden as $o => $d) {
+        $upd->execute([$d['pagina'], $d['rect'], $r['documento_id'], $o]);
+    }
+    return ['documento_id' => $r['documento_id'], 'codigo' => $codigo, 'token' => $r['token']];
 }
 
 function firCompletarFirma(PDO $db, array $doc, array $firma, string $firmaHex, string $actor): array

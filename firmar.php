@@ -60,7 +60,8 @@ if (eqrIpBloqueada($db)) {
         $vista = [
             'firma' => $ctx['firma'],
             'titulo' => 'Firma electrónica — ' . $d['titulo'],
-            'sub' => 'Solicitud <strong>' . $e($d['codigo']) . '</strong>. Usted firma en calidad de <strong>'
+            'sub' => ((int)$d['formulario_id'] === 0 ? 'Documento' : 'Solicitud')
+                . ' <strong>' . $e($d['codigo']) . '</strong>. Usted firma en calidad de <strong>'
                 . $e($ctx['firma']['etiqueta'] ?: $ctx['firma']['rol']) . '</strong>.',
             'problema' => firTokenProblema($ctx['firma'], $d),
         ];

@@ -12,6 +12,7 @@ $suites = [
     'Equipos: tramites y firmas (fase 2)' => 'fase2_equipos.php',
     'Equipos: salidas y retorno (fase 3)' => 'fase3_salidas.php',
     'Formularios: firma en linea (fase 4)' => 'fase4_formularios.php',
+    'Firma libre de PDFs subidos (fase 6)' => 'fase6_pdf_libre.php',
 ];
 
 $fallos = 0;

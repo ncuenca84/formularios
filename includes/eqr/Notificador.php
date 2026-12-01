@@ -266,7 +266,7 @@ class Notificador
             <p>Estimado/a <strong>' . $e($firma['nombre']) . '</strong>:</p>
             <p>Tiene pendiente su firma electrónica en el documento
                <strong>' . $e($doc['titulo']) . '</strong>
-               (solicitud <strong>' . $e($doc['codigo']) . '</strong>), en calidad de
+               (código <strong>' . $e($doc['codigo']) . '</strong>), en calidad de
                <strong>' . $e($firma['etiqueta'] ?: $firma['rol']) . '</strong>.</p>
             <p>Para revisar el documento y firmarlo con su archivo de firma electrónica (.p12), ingrese aquí:</p>
             <p style="text-align:center;margin:18px 0;">
@@ -274,7 +274,7 @@ class Notificador
                  border-radius:6px;text-decoration:none;font-weight:bold;">Revisar y firmar</a></p>
             <p style="font-size:12px;color:#666;">El enlace es personal y vence el ' . $e($expira) . '.
                Su archivo .p12 y su clave se procesan únicamente en su navegador; nunca se envían al servidor.</p>');
-        $texto = "Tiene pendiente su firma en: {$doc['titulo']} (solicitud {$doc['codigo']}).\n"
+        $texto = "Tiene pendiente su firma en: {$doc['titulo']} (código {$doc['codigo']}).\n"
             . "Firme en: $urlFirma\nEl enlace vence el $expira.";
         return $this->enviarDoc($db, (int)$doc['id'], $firma['correo'],
             "Firma pendiente: {$doc['titulo']} — {$doc['codigo']}", $html, $texto);
@@ -295,11 +295,11 @@ class Notificador
 
         $html = $this->plantilla('Documento firmado — ' . $doc['titulo'], '
             <p>El documento <strong>' . $e($doc['titulo']) . '</strong>
-               (solicitud <strong>' . $e($doc['codigo']) . '</strong>) se
+               (código <strong>' . $e($doc['codigo']) . '</strong>) se
                <strong style="color:#14532d;">completó</strong> con todas sus firmas electrónicas.
                Se adjunta el PDF final firmado; valídelo únicamente en FirmaEC.</p>
             <p><strong>Firmas:</strong></p><ul>' . $lista . '</ul>');
-        $texto = "El documento {$doc['titulo']} (solicitud {$doc['codigo']}) se completó con todas sus firmas.\n"
+        $texto = "El documento {$doc['titulo']} (código {$doc['codigo']}) se completó con todas sus firmas.\n"
             . "Se adjunta el PDF final firmado.";
         $adjunto = [['path' => $pdfPath, 'nombre' => $doc['codigo'] . '_firmado.pdf']];
         $asunto = "Documento firmado — {$doc['codigo']}: {$doc['titulo']}";
@@ -317,7 +317,7 @@ class Notificador
         $e = fn($v) => htmlspecialchars((string)$v, ENT_QUOTES, 'UTF-8');
         $html = $this->plantilla('Documento rechazado', '
             <p>El documento <strong>' . $e($doc['titulo']) . '</strong>
-               (solicitud <strong>' . $e($doc['codigo']) . '</strong>) fue
+               (código <strong>' . $e($doc['codigo']) . '</strong>) fue
                <strong style="color:#b02a37;">rechazado</strong> por
                ' . $e($firma['nombre']) . ' (' . $e($firma['etiqueta'] ?: $firma['rol']) . ').</p>
             <p><strong>Motivo indicado:</strong></p>

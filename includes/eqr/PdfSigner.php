@@ -61,8 +61,32 @@ class PdfSigner
         $objField = ++$n;                        // campo de firma + widget
         $objSig   = ++$n;                        // diccionario /Sig
         $objAcro  = ++$n;                        // AcroForm (nueva version)
-        $objPage  = $state['pageObj'];           // se redefine (misma numeracion)
         $objRoot  = $state['rootObj'];           // se redefine solo la 1a vez
+
+        // --- pagina OBJETIVO del sello: la ultima (actas) salvo que el
+        //     firmante pida otra ('pagina', base 1: firma libre de PDFs) ---
+        $objPage = (int)$state['pageObj'];
+        if (!empty($firmante['pagina'])) {
+            if (empty($state['paginas'])) {
+                throw new RuntimeException('Este documento no soporta elegir la página de la firma.');
+            }
+            $idx = (int)$firmante['pagina'] - 1;
+            if (!isset($state['paginas'][$idx])) {
+                throw new RuntimeException('El documento no tiene página ' . (int)$firmante['pagina'] . '.');
+            }
+            $objPage = (int)$state['paginas'][$idx];
+        }
+        // dict y annots VIGENTES de esa pagina (si ya la redefinimos en una
+        // firma anterior, vienen del estado; si no, del propio PDF)
+        if (isset($state['annotsMap'][$objPage])) {
+            $pageDictBase = (string)$state['pageDicts'][$objPage];
+            $annotsPag = $state['annotsMap'][$objPage];
+        } elseif ($objPage === (int)$state['pageObj']) {
+            $pageDictBase = (string)$state['pageDict'];
+            $annotsPag = $state['annots'];
+        } else {
+            [$pageDictBase, $annotsPag] = $this->dictYAnnotsDePagina($pdf, $objPage);
+        }
 
         $update = '';
         $offsets = [];           // numObj => offset absoluto
@@ -191,10 +215,10 @@ class PdfSigner
         $add($objAcro, "<< /Fields [$refs] /SigFlags 3 >>");
 
         // --- pagina (redefinida con el nuevo widget) --------------------
-        $annots = $state['annots'];
-        $annots[] = $objField;
-        $refsA = implode(' ', array_map(fn($a) => "$a 0 R", $annots));
-        $pageDict = $this->insertarEnDict($state['pageDict'], '/Annots', "[$refsA]");
+        $annotsNuevos = $annotsPag;
+        $annotsNuevos[] = $objField;
+        $refsA = implode(' ', array_map(fn($a) => "$a 0 R", $annotsNuevos));
+        $pageDict = $this->insertarEnDict($pageDictBase, '/Annots', "[$refsA]");
         $add($objPage, $pageDict);
 
         // --- Root (solo la primera vez: engancha el AcroForm) -----------
@@ -257,10 +281,17 @@ class PdfSigner
             'firmante'   => $firmante,
             'prepPath'   => $prepPath,
         ];
+        $pageDictsCand = $state['pageDicts'] ?? [];
+        $annotsMapCand = $state['annotsMap'] ?? [];
+        $pageDictsCand[$objPage] = $pageDictBase;
+        $annotsMapCand[$objPage] = $annotsNuevos;
         $state['_candidato'] = [               // sera el estado oficial si completa
             'maxObj'   => $size - 1,
             'fields'   => $fields,
-            'annots'   => $annots,
+            // 'annots' legado: siempre los de la ULTIMA pagina (pageObj)
+            'annots'   => $objPage === (int)$state['pageObj'] ? $annotsNuevos : $state['annots'],
+            'pageDicts'=> $pageDictsCand,
+            'annotsMap'=> $annotsMapCand,
             'startxref'=> $xrefPos,
             'size'     => $size,
             'acroObj'  => $objAcro,
@@ -317,9 +348,12 @@ class PdfSigner
             'rootDictOriginal' => $state['rootDictOriginal'],
             'infoRef' => $state['infoRef'] ?? null,
             'idArray' => $state['idArray'] ?? null,
+            'paginas' => $state['paginas'] ?? null,
             'maxObj' => $cand['maxObj'],
             'fields' => $cand['fields'],
             'annots' => $cand['annots'],
+            'pageDicts' => $cand['pageDicts'] ?? ($state['pageDicts'] ?? []),
+            'annotsMap' => $cand['annotsMap'] ?? ($state['annotsMap'] ?? []),
             'startxref' => $cand['startxref'],
             'size' => $cand['size'],
         ];
@@ -359,25 +393,15 @@ class PdfSigner
         if (!preg_match('/\/Pages\s+(\d+)\s+\d+\s+R/', $rootDict, $m)) {
             throw new RuntimeException('Root sin /Pages.');
         }
-        $pagesDict = $this->extraerObjeto($pdf, (int)$m[1]);
-        if (!preg_match('/\/Kids\s*\[(.*?)\]/s', $pagesDict, $m)
-            || !preg_match_all('/(\d+)\s+\d+\s+R/', $m[1], $mk)) {
+        // TODAS las paginas en orden (el arbol /Pages puede tener nodos
+        // intermedios en PDFs ajenos; DomPDF lo escribe plano).
+        $paginas = $this->paginasDelArbol($pdf, (int)$m[1], 0);
+        if (!$paginas) {
             throw new RuntimeException('Pages sin /Kids.');
         }
-        $kids = array_map('intval', $mk[1]);
         // Los recuadros de firma de las actas estan en la ULTIMA pagina.
-        $pageObj = end($kids);
-        $pageDict = $this->extraerObjeto($pdf, $pageObj);
-
-        // annots existentes (DomPDF los escribe inline si hay links)
-        $annots = [];
-        if (preg_match('/\/Annots\s*\[(.*?)\]/s', $pageDict, $m)) {
-            if (preg_match_all('/(\d+)\s+\d+\s+R/', $m[1], $mm)) {
-                $annots = array_map('intval', $mm[1]);
-            }
-            // quitar /Annots del dict: lo re-insertamos nosotros
-            $pageDict = preg_replace('/\/Annots\s*\[.*?\]/s', '', $pageDict, 1);
-        }
+        $pageObj = (int)end($paginas);
+        [$pageDict, $annots] = $this->dictYAnnotsDePagina($pdf, $pageObj);
 
         return [
             'rootObj' => $rootObj,
@@ -385,6 +409,9 @@ class PdfSigner
             'pageObj' => $pageObj,
             'pageDict' => $pageDict,
             'annots' => $annots,
+            'paginas' => array_values($paginas),
+            'pageDicts' => [],
+            'annotsMap' => [],
             'fields' => [],
             'maxObj' => $size - 1,
             'size' => $size,
@@ -394,13 +421,123 @@ class PdfSigner
         ];
     }
 
-    /** Devuelve el contenido (dict) de "N 0 obj ... endobj" buscando via xref o secuencial. */
+    /** Recorre el arbol /Pages y devuelve los numeros de objeto de las paginas, en orden. */
+    private function paginasDelArbol(string $pdf, int $nodo, int $prof): array
+    {
+        if ($prof > 32) { throw new RuntimeException('Árbol de páginas demasiado profundo.'); }
+        $dict = $this->extraerObjeto($pdf, $nodo);
+        if (preg_match('/\/Kids\s*\[(.*?)\]/s', $dict, $m)) {
+            if (!preg_match_all('/(\d+)\s+\d+\s+R/', $m[1], $mk)) { return []; }
+            $out = [];
+            foreach ($mk[1] as $kid) {
+                foreach ($this->paginasDelArbol($pdf, (int)$kid, $prof + 1) as $p) { $out[] = $p; }
+            }
+            return $out;
+        }
+        return [$nodo];
+    }
+
+    /**
+     * Dict de una pagina SIN su /Annots + la lista de annots existentes.
+     * Soporta /Annots inline ([...]) y como referencia indirecta (N 0 R).
+     */
+    private function dictYAnnotsDePagina(string $pdf, int $pageObj): array
+    {
+        $pageDict = $this->extraerObjeto($pdf, $pageObj);
+        $annots = [];
+        if (preg_match('/\/Annots\s+(\d+)\s+\d+\s+R/', $pageDict, $m)) {
+            try {
+                $arr = $this->extraerObjeto($pdf, (int)$m[1]);
+                if (preg_match_all('/(\d+)\s+\d+\s+R/', $arr, $mm)) {
+                    $annots = array_map('intval', $mm[1]);
+                }
+            } catch (Throwable $e) { /* pagina sin annots legibles */ }
+            $pageDict = preg_replace('/\/Annots\s+\d+\s+\d+\s+R/', '', $pageDict, 1);
+        } elseif (preg_match('/\/Annots\s*\[(.*?)\]/s', $pageDict, $m)) {
+            if (preg_match_all('/(\d+)\s+\d+\s+R/', $m[1], $mm)) {
+                $annots = array_map('intval', $mm[1]);
+            }
+            $pageDict = preg_replace('/\/Annots\s*\[.*?\]/s', '', $pageDict, 1);
+        }
+        return [$pageDict, $annots];
+    }
+
+    /**
+     * Devuelve el contenido (dict) de "N 0 obj ... endobj". Se toma la ULTIMA
+     * definicion del objeto: en un PDF con actualizaciones incrementales la
+     * version vigente es la que aparece mas adelante en el archivo.
+     */
     private function extraerObjeto(string $pdf, int $num): string
     {
-        if (!preg_match('/(?<![0-9])' . $num . '\s+0\s+obj\b(.*?)endobj/s', $pdf, $m)) {
+        if (!preg_match_all('/(?<![0-9])' . $num . '\s+0\s+obj\b(.*?)endobj/s', $pdf, $m)) {
             throw new RuntimeException("Objeto $num no encontrado.");
         }
-        return trim($m[1]);
+        return trim((string)end($m[1]));
+    }
+
+    // ===================================================================
+    //  Inspeccion de PDFs SUBIDOS (firma libre): ¿se puede firmar?
+    // ===================================================================
+
+    /**
+     * Valida un PDF ajeno (subido por el admin) y devuelve sus paginas con
+     * tamanos: ['paginas' => [1 => ['ancho'=>..., 'alto'=>..., 'x0'=>, 'y0'=>], ...]].
+     * Lanza RuntimeException con un mensaje claro si no es firmable.
+     */
+    public function inspeccionar(string $pdf): array
+    {
+        if (strncmp($pdf, '%PDF-', 5) !== 0) {
+            throw new RuntimeException('El archivo no es un PDF.');
+        }
+        if (!preg_match('/startxref\s+(\d+)\s+%%EOF\s*$/s', substr($pdf, -300))) {
+            throw new RuntimeException('El PDF está truncado o dañado (no se encontró el cierre del archivo).');
+        }
+        // trailer clasico; si no existe, el PDF usa tablas comprimidas (xref stream)
+        if (!preg_match('/trailer\s*<<(.*?)>>\s*startxref/s', substr($pdf, -4096)) &&
+            !preg_match('/trailer\s*<<(.*?)>>\s*startxref/s', $pdf)) {
+            throw new RuntimeException('Este PDF usa un formato interno comprimido que el firmador no soporta todavía. ' .
+                'Ábralo e imprímalo a PDF (Archivo → Imprimir → "Guardar como PDF" o "Microsoft Print to PDF") y suba el resultado.');
+        }
+        // trailer que realmente se usa (el ultimo)
+        if (preg_match_all('/trailer\s*<<(.*?)>>\s*startxref/s', $pdf, $mt)) {
+            $tr = (string)end($mt[1]);
+            if (preg_match('/\/Encrypt\b/', $tr)) {
+                throw new RuntimeException('El PDF está protegido o cifrado con contraseña. Quite la protección e inténtelo de nuevo.');
+            }
+        }
+        $state = $this->analizarPdfOriginal($pdf);
+        if (preg_match('/\/AcroForm\b/', $state['rootDictOriginal'])) {
+            throw new RuntimeException('El PDF ya contiene campos de formulario o firmas previas, y por ahora no se puede firmar aquí. ' .
+                'Imprímalo a PDF (queda una copia plana) y suba el resultado.');
+        }
+        $paginas = [];
+        foreach ($state['paginas'] as $i => $objNum) {
+            [$x0, $y0, $x1, $y1] = $this->mediaBoxDePagina($pdf, (int)$objNum);
+            $paginas[$i + 1] = ['ancho' => round($x1 - $x0, 2), 'alto' => round($y1 - $y0, 2),
+                                'x0' => round($x0, 2), 'y0' => round($y0, 2)];
+        }
+        if (!$paginas) { throw new RuntimeException('No se encontraron páginas en el PDF.'); }
+        foreach ($paginas as $n => $p) {
+            if ($p['ancho'] < 260 || $p['alto'] < 120) {
+                throw new RuntimeException("La página $n es demasiado pequeña para el sello de firma.");
+            }
+        }
+        return ['paginas' => $paginas];
+    }
+
+    /** MediaBox de una pagina, heredado del arbol /Pages si hace falta. */
+    private function mediaBoxDePagina(string $pdf, int $pageObj): array
+    {
+        $obj = $pageObj;
+        for ($i = 0; $i < 20; $i++) {
+            $dict = $this->extraerObjeto($pdf, $obj);
+            if (preg_match('/\/MediaBox\s*\[\s*(-?[\d\.]+)\s+(-?[\d\.]+)\s+(-?[\d\.]+)\s+(-?[\d\.]+)\s*\]/s', $dict, $m)) {
+                return [(float)$m[1], (float)$m[2], (float)$m[3], (float)$m[4]];
+            }
+            if (!preg_match('/\/Parent\s+(\d+)\s+\d+\s+R/', $dict, $m)) { break; }
+            $obj = (int)$m[1];
+        }
+        return [0.0, 0.0, 612.0, 792.0];   // carta, por defecto
     }
 
     /** Inserta (o reemplaza) una clave en el nivel superior de un dict << ... >>. */
