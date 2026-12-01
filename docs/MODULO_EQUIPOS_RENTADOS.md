@@ -71,15 +71,21 @@ replica el formato de FirmaEC, con su QR estándar.
 - **Actas y pagos**: documentos del contrato (acta inicial / parcial mensual / definitiva
   e informe de conformidad + solicitud de pago), siempre a nombre del **administrador del
   contrato** (no del delegado).
-- **Formularios en firma**: bandeja de los formularios 1-8 y de los PDFs libres
-  (reenviar enlace, anular, descargar).
-- **Firmar un PDF** (firma libre): el admin sube **cualquier PDF** (memorando, informe,
-  oficio), define hasta 4 firmantes y elige **en qué página y zona** va el sello de cada
-  uno (cuadrícula de 9 posiciones, con el PDF a la vista). El circuito es el mismo:
-  el firmante 1 firma al crear y los demás reciben su enlace por correo, en orden; al
-  completarse, el PDF firmado llega a todos. Límites: máximo 15 MB; el PDF no debe estar
-  protegido con contraseña ni tener firmas o campos de formulario previos, y si usa un
-  formato interno comprimido el sistema pide **imprimirlo a PDF** y subir el resultado.
+- **Formularios en firma**: bandeja de los formularios 1-8 (reenviar enlace, anular, descargar).
+
+### 1.3 Firma manual de PDFs (`firmamanual.php`) — apartado independiente
+
+Página **pública** y **aparte del circuito de trámites** (sin correos, sin bandeja, sin
+registros de documentos): `formularios.arconel.gob.ec/firmamanual.php`, enlazada desde la
+portada. La persona **sube cualquier PDF**, elige **en qué página y zona** va su sello
+(cuadrícula de 9 posiciones, con el PDF a la vista), firma con su archivo **.p12** en su
+propio navegador (la clave jamás sale de él) y **descarga** el PDF firmado. Pueden firmar
+**varias personas seguidas** sobre el mismo documento, y también se puede **re-subir un PDF
+ya firmado aquí** para agregarle otra firma. El PDF vive de forma temporal en el servidor
+(`storage/tmp`, se borra en 1 hora) solo para estampar el sello. Límites: máximo 15 MB; el
+PDF no debe estar protegido con contraseña, y si usa un formato interno comprimido el
+sistema pide **imprimirlo a PDF** y subir el resultado. La validación oficial sigue siendo
+FirmaEC.
 
 ### 1.3 Seguridad (resumen)
 
@@ -177,8 +183,9 @@ Para la DTIC: si a alguien le venció el enlace, en la bandeja correspondiente
 
   Cubren: circuito completo de traspaso con 3 firmas, prueba negativa de cédula ajena,
   rechazo, bloqueo de trámites dobles, salidas con retorno, firma en línea de formularios
-  (incluida la cuadrícula de 4 firmas), la firma libre de PDFs subidos (páginas y zonas
-  elegidas, rechazo de PDFs cifrados/con formularios/comprimidos) y la validación con `pdfsig`. **Nunca ejecutarlas
+  (incluida la cuadrícula de 4 firmas), la firma manual de PDFs (inspección, cuadrícula de
+  posiciones, firmas de varias personas encadenadas, rechazo de PDFs cifrados/comprimidos)
+  y la validación con `pdfsig`. **Nunca ejecutarlas
   contra la base de producción** (borran los datos de prueba `TEST-%`).
 
 ---

@@ -1,0 +1,38 @@
+/* Firma manual de PDFs (firmamanual.php) — complementa assets/css/firma.css */
+.fm-caja { max-width: 860px; }
+.fm-fila { display: flex; gap: 16px; flex-wrap: wrap; }
+.fm-fila .campo { flex: 1 1 220px; }
+.fm-campo-pagina { max-width: 160px; }
+.campo select {
+    width: 100%; max-width: 420px; padding: 8px 10px;
+    border: 1px solid #ccc; border-radius: 6px; font-size: .95rem; background: #fff;
+}
+.fm-resultado {
+    margin: 18px 0;
+    padding: 14px 16px;
+    border: 1px solid #badbcc;
+    background: #d1e7dd;
+    border-radius: 8px;
+}
+.fm-resultado p { margin: 0 0 10px; font-weight: 600; color: #0f5132; }
+.fm-boton-descarga {
+    display: inline-block;
+    background: #14532d;
+    color: #fff;
+    padding: 10px 22px;
+    border-radius: 6px;
+    text-decoration: none;
+    font-weight: bold;
+    margin-right: 8px;
+}
+.fm-boton-descarga:hover { background: #1d7a42; color: #fff; }
+.fm-resultado button {
+    margin: 6px 8px 0 0;
+    padding: 9px 14px;
+    border: 1px solid #0f5132;
+    background: #fff;
+    color: #0f5132;
+    border-radius: 6px;
+    cursor: pointer;
+}
+.fm-resultado button:hover { background: #eef7f2; }

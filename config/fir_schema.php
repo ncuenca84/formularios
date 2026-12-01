@@ -60,21 +60,6 @@ function firMigrar(PDO $db): array
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
     $log[] = 'Tabla fir_firmas verificada/creada.';
 
-    // Columnas de la FIRMA LIBRE de PDFs subidos: pagina y recuadro del sello
-    $colsNuevas = [
-        ['fir_firmas', 'pagina', 'SMALLINT NULL'],
-        ['fir_firmas', 'firma_rect', 'VARCHAR(80) NULL'],
-    ];
-    foreach ($colsNuevas as [$tabla, $col, $def]) {
-        $stmt = $db->prepare("SELECT COUNT(*) FROM information_schema.COLUMNS
-                              WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND COLUMN_NAME = ?");
-        $stmt->execute([$tabla, $col]);
-        if ((int)$stmt->fetchColumn() === 0) {
-            $db->exec("ALTER TABLE $tabla ADD COLUMN $col $def");
-            $log[] = "Columna $tabla.$col agregada.";
-        }
-    }
-
     // Columna documento_id en eqr_notificaciones (si falta)
     $stmt = $db->prepare("SELECT COUNT(*) FROM information_schema.COLUMNS
                           WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'eqr_notificaciones'

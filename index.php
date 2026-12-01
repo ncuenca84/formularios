@@ -161,7 +161,16 @@ $formularios = [
         <?php endforeach; ?>
     </div>
 
-    <div class="text-center mt-5 text-muted small">
+    <div class="alert alert-light border d-flex align-items-center justify-content-between flex-wrap gap-2 mt-5">
+        <div>
+            <strong><i class="bi bi-vector-pen"></i> Firma manual de documentos PDF</strong>
+            <span class="text-muted small d-block">Suba cualquier PDF, elija dónde va el sello y fírmelo
+            en línea con su archivo .p12 — sin trámite, descarga inmediata.</span>
+        </div>
+        <a href="firmamanual.php" class="btn btn-outline-primary">Firmar un PDF</a>
+    </div>
+
+    <div class="text-center mt-4 text-muted small">
         <p>&copy; <?= date('Y') ?> <?= htmlspecialchars($nombreInstitucion) ?> - Sistema de Formularios Institucionales</p>
     </div>
 </div>

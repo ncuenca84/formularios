@@ -83,12 +83,9 @@ $estadosFirma = ['en_espera' => ['secondary', 'En espera'], 'pendiente' => ['war
 
 eqrHeader('Formularios en firma', 'documentos');
 ?>
-<div class="d-flex justify-content-between align-items-start flex-wrap gap-2">
-    <p class="text-muted small mb-2">Formularios institucionales (1 a 8) firmados en línea y
-    <strong>PDFs libres</strong> (códigos PDF-…). El primer firmante firma al crear; los demás reciben
-    su enlace por correo, en orden. Al completarse, el PDF firmado llega a todos y al correo de soporte.</p>
-    <a class="btn btn-sm btn-success" href="fir_pdf_nuevo.php"><i class="bi bi-vector-pen"></i> Firmar un PDF</a>
-</div>
+<p class="text-muted small">Formularios institucionales (1 a 8) que se firman en línea. El solicitante
+firma al enviar el formulario; los demás reciben su enlace por correo, en orden. Al completarse,
+el PDF firmado llega a todos y al correo de soporte.</p>
 
 <ul class="nav nav-tabs mb-3">
     <?php foreach ($pestanas as $k => [$nombre, $color]): ?>

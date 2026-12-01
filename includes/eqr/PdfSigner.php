@@ -389,6 +389,25 @@ class PdfSigner
         // dict del Root
         $rootDict = $this->extraerObjeto($pdf, $rootObj);
 
+        // Campos de firma EXISTENTES (PDF ya firmado con este mismo motor u
+        // otro de estructura simple): se siembran para que la nueva firma se
+        // AGREGUE al AcroForm en lugar de pisarlo.
+        $fields = [];
+        if (preg_match('/\/AcroForm\s+(\d+)\s+\d+\s+R/', $rootDict, $mA)) {
+            $acro = $this->extraerObjeto($pdf, (int)$mA[1]);
+            if (preg_match('/\/Fields\s*\[(.*?)\]/s', $acro, $mF)) {
+                if (preg_match_all('/(\d+)\s+\d+\s+R/', $mF[1], $mFs)) {
+                    $fields = array_map('intval', $mFs[1]);
+                }
+            } else {
+                throw new RuntimeException('El PDF contiene un formulario con una estructura no soportada. '
+                    . 'Imprímalo a PDF y suba el resultado.');
+            }
+        } elseif (preg_match('/\/AcroForm/', $rootDict)) {
+            throw new RuntimeException('El PDF contiene un formulario con una estructura no soportada. '
+                . 'Imprímalo a PDF y suba el resultado.');
+        }
+
         // primera pagina: Root -> /Pages -> /Kids[0]
         if (!preg_match('/\/Pages\s+(\d+)\s+\d+\s+R/', $rootDict, $m)) {
             throw new RuntimeException('Root sin /Pages.');
@@ -412,7 +431,7 @@ class PdfSigner
             'paginas' => array_values($paginas),
             'pageDicts' => [],
             'annotsMap' => [],
-            'fields' => [],
+            'fields' => $fields,
             'maxObj' => $size - 1,
             'size' => $size,
             'startxref' => $startxref,
@@ -480,11 +499,13 @@ class PdfSigner
     // ===================================================================
 
     /**
-     * Valida un PDF ajeno (subido por el admin) y devuelve sus paginas con
-     * tamanos: ['paginas' => [1 => ['ancho'=>..., 'alto'=>..., 'x0'=>, 'y0'=>], ...]].
+     * Valida un PDF ajeno (subido) y devuelve sus paginas con tamanos:
+     * ['paginas' => [1 => ['ancho'=>..., 'alto'=>..., 'x0'=>, 'y0'=>], ...]].
      * Lanza RuntimeException con un mensaje claro si no es firmable.
+     * Con $permitirFirmados, acepta PDFs que ya tienen firmas de este mismo
+     * motor (firma manual encadenada); sin el, todo AcroForm se rechaza.
      */
-    public function inspeccionar(string $pdf): array
+    public function inspeccionar(string $pdf, bool $permitirFirmados = false): array
     {
         if (strncmp($pdf, '%PDF-', 5) !== 0) {
             throw new RuntimeException('El archivo no es un PDF.');
@@ -506,7 +527,7 @@ class PdfSigner
             }
         }
         $state = $this->analizarPdfOriginal($pdf);
-        if (preg_match('/\/AcroForm\b/', $state['rootDictOriginal'])) {
+        if (!$permitirFirmados && preg_match('/\/AcroForm\b/', $state['rootDictOriginal'])) {
             throw new RuntimeException('El PDF ya contiene campos de formulario o firmas previas, y por ahora no se puede firmar aquí. ' .
                 'Imprímalo a PDF (queda una copia plana) y suba el resultado.');
         }

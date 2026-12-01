@@ -130,7 +130,6 @@ function eqrHeader(string $titulo, string $activo = ''): void
         'equipos'   => ['eqr_equipos.php', 'bi-laptop', 'Equipos'],
         'tramites'  => ['eqr_tramites.php', 'bi-pen', 'Trámites'],
         'documentos' => ['eqr_documentos.php', 'bi-file-earmark-check', 'Formularios en firma'],
-        'pdf_libre' => ['fir_pdf_nuevo.php', 'bi-vector-pen', 'Firmar un PDF'],
         'importar'  => ['eqr_importar.php', 'bi-upload', 'Importar CSV'],
         'pagos'     => ['eqr_pagos.php', 'bi-cash-coin', 'Actas y pagos'],
         'config'    => ['eqr_config.php', 'bi-gear', 'Configuración'],
