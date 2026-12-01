@@ -48,6 +48,32 @@ class CmsVerifier
     }
 
     /**
+     * Bytes totales (cabecera incluida) de la estructura DER cuyo hex se da.
+     * Un CMS empieza con SEQUENCE (0x30) y longitud corta o larga.
+     * Devuelve 0 si la cabecera no es la esperada.
+     */
+    private function longitudDer(string $hex): int
+    {
+        $b = function (int $i) use ($hex): int {
+            $par = substr($hex, 2 * $i, 2);
+            return strlen($par) === 2 ? (int)hexdec($par) : -1;
+        };
+        if ($b(0) !== 0x30) { return 0; }
+        $l1 = $b(1);
+        if ($l1 < 0) { return 0; }
+        if ($l1 < 0x80) { return 2 + $l1; }
+        $n = $l1 & 0x7f;
+        if ($n < 1 || $n > 4) { return 0; }
+        $len = 0;
+        for ($i = 0; $i < $n; $i++) {
+            $x = $b(2 + $i);
+            if ($x < 0) { return 0; }
+            $len = $len * 256 + $x;
+        }
+        return 2 + $n + $len;
+    }
+
+    /**
      * Verifica una firma CMS detached: integridad criptografica.
      * Devuelve ['ok'=>bool, 'certPem'=>string|null, 'error'=>string|null]
      */
@@ -56,9 +82,19 @@ class CmsVerifier
         [$a, $lenA, $b, $lenB] = $firma['byteRange'];
         $datos = substr($pdf, $a, $lenA) . substr($pdf, $b, $lenB);
 
-        $hex = rtrim($firma['hex'], '0');
-        if (strlen($hex) % 2 !== 0) { $hex .= '0'; }
-        $der = hex2bin($hex);
+        // Longitud REAL de la firma: el hueco de /Contents esta relleno con
+        // ceros, pero NO se pueden recortar a ciegas los ceros del final:
+        // una firma puede terminar legitimamente en un byte 00 (~0.4% de los
+        // casos) y quedaria truncada. La longitud se lee de la cabecera DER.
+        $nBytes = $this->longitudDer($firma['hex']);
+        if ($nBytes > 0 && $nBytes * 2 <= strlen($firma['hex'])) {
+            $der = hex2bin(substr($firma['hex'], 0, $nBytes * 2));
+        } else {
+            // respaldo: metodo anterior (recorte de ceros)
+            $hex = rtrim($firma['hex'], '0');
+            if (strlen($hex) % 2 !== 0) { $hex .= '0'; }
+            $der = $hex === '' ? '' : hex2bin($hex);
+        }
         if ($der === false || $der === '') {
             return ['ok' => false, 'certPem' => null, 'error' => 'Contents vacio o invalido'];
         }
