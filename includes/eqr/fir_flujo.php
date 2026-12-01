@@ -259,6 +259,48 @@ function firRectLibre(array $pag, string $posicion): array
     return [round($x, 2), round($y, 2), round($x + $w, 2), round($y + $h, 2)];
 }
 
+/**
+ * Valida y ajusta el rectángulo que la persona DIBUJÓ sobre la hoja (firma
+ * manual, estilo Adobe/FirmaEC). Las coordenadas llegan en puntos PDF desde
+ * el navegador, así que se recortan a la página y se exige un tamaño mínimo
+ * para que el sello (QR + texto) sea legible. Devuelve null si es inservible.
+ *
+ * @param array $pag  ['ancho','alto','x0','y0'] de la página elegida
+ * @param mixed $rect [x1,y1,x2,y2] en puntos PDF (origen abajo-izquierda)
+ */
+function firRectDesdeCliente(array $pag, $rect): ?array
+{
+    if (!is_array($rect) || count($rect) < 4) { return null; }
+    foreach ($rect as $v) {
+        if (!is_numeric($v) || !is_finite((float)$v)) { return null; }
+    }
+    $minW = 120.0; $minH = 40.0;        // mínimo legible del sello
+    $x0 = (float)$pag['x0']; $y0 = (float)$pag['y0'];
+    $px1 = $x0 + (float)$pag['ancho']; $py1 = $y0 + (float)$pag['alto'];
+
+    // normalizar esquinas y recortar a los límites de la página
+    $rx1 = min((float)$rect[0], (float)$rect[2]);
+    $ry1 = min((float)$rect[1], (float)$rect[3]);
+    $rx2 = max((float)$rect[0], (float)$rect[2]);
+    $ry2 = max((float)$rect[1], (float)$rect[3]);
+    $rx1 = max($x0, min($rx1, $px1)); $rx2 = max($x0, min($rx2, $px1));
+    $ry1 = max($y0, min($ry1, $py1)); $ry2 = max($y0, min($ry2, $py1));
+
+    // garantizar el tamaño mínimo sin salirse de la página
+    if ($rx2 - $rx1 < $minW) {
+        $rx2 = min($px1, $rx1 + $minW);
+        $rx1 = max($x0, $rx2 - $minW);
+    }
+    if ($ry2 - $ry1 < $minH) {
+        $ry2 = min($py1, $ry1 + $minH);
+        $ry1 = max($y0, $ry2 - $minH);
+    }
+    // si la página es tan chica que ni así entra, no es firmable aquí
+    if ($rx2 - $rx1 < $minW - 1 || $ry2 - $ry1 < $minH - 1) { return null; }
+
+    return [round($rx1, 2), round($ry1, 2), round($rx2, 2), round($ry2, 2)];
+}
+
 function firCompletarFirma(PDO $db, array $doc, array $firma, string $firmaHex, string $actor): array
 {
     $statePath = firDocStatePath($doc['codigo']);

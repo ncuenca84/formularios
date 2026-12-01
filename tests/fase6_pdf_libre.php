@@ -18,10 +18,13 @@ pruebasGenerarCertsValidos();
 array_map('unlink', glob("$SCR/fm/*") ?: []);
 
 /** Firma el PDF temporal igual que firmamanual_api.php (preparar/firmar/completar). */
-function fmFirmarArchivo(string $pdfPath, string $statePath, int $pagina, string $posicion,
+function fmFirmarArchivo(string $pdfPath, string $statePath, int $pagina, $posicion,
                          array $pag, string $cert, string $nombre, string $cedula): void
 {
-    $rect = firRectLibre($pag, $posicion);
+    // $posicion puede ser una zona del grid (texto) o un recuadro DIBUJADO
+    // (arreglo [x1,y1,x2,y2] en puntos PDF), como lo manda firmamanual.js.
+    $rect = is_array($posicion) ? firRectDesdeCliente($pag, $posicion) : firRectLibre($pag, $posicion);
+    if ($rect === null) { throw new RuntimeException('recuadro inválido'); }
     $signer = new PdfSigner();
     $prep = $signer->preparar($pdfPath, $statePath, [
         'nombre' => $nombre, 'cedula' => $cedula, 'rol' => 'firmante',
@@ -68,12 +71,34 @@ ok($arDer[2] <= $p1['ancho'] + 1 && $arDer[3] <= $p1['alto'] + 1, 'el sello no s
 try { firRectLibre($p1, 'no-existe'); ok(false, 'posición inválida'); }
 catch (Throwable $e) { ok(true, 'posición inválida rechazada'); }
 
+echo "== 3b. firRectDesdeCliente: el recuadro DIBUJADO se valida y recorta ==\n";
+$px1 = $p1['x0'] + $p1['ancho']; $py1 = $p1['y0'] + $p1['alto'];
+// recuadro normal dentro de la hoja -> se respeta
+$rc = firRectDesdeCliente($p1, [100, 100, 300, 180]);
+ok($rc !== null && $rc[0] >= $p1['x0'] && $rc[2] <= $px1 + 0.5 && $rc[3] <= $py1 + 0.5, 'recuadro normal aceptado y dentro de la página');
+ok(($rc[2] - $rc[0]) >= 119 && ($rc[3] - $rc[1]) >= 39, 'tamaño mínimo garantizado');
+// esquinas invertidas -> se normaliza igual
+$rinv = firRectDesdeCliente($p1, [300, 180, 100, 100]);
+ok($rinv !== null && abs($rinv[0] - $rc[0]) < 0.01 && abs($rinv[2] - $rc[2]) < 0.01, 'esquinas invertidas dan el mismo rectángulo');
+// recuadro que se sale por la derecha/arriba -> recortado a la hoja
+$rfuera = firRectDesdeCliente($p1, [$px1 - 50, $py1 - 20, $px1 + 400, $py1 + 400]);
+ok($rfuera !== null && $rfuera[2] <= $px1 + 0.5 && $rfuera[3] <= $py1 + 0.5, 'recuadro desbordado se recorta a la página');
+// toque mínimo -> crece al mínimo legible
+$rmini = firRectDesdeCliente($p1, [200, 200, 205, 203]);
+ok($rmini !== null && ($rmini[2] - $rmini[0]) >= 119 && ($rmini[3] - $rmini[1]) >= 39, 'un recuadro diminuto se agranda al mínimo');
+// basura -> null (el API responde "dibuje el recuadro")
+ok(firRectDesdeCliente($p1, 'xx') === null, 'rect no-arreglo rechazado');
+ok(firRectDesdeCliente($p1, [1, 2, 'a', 4]) === null, 'rect con valor no numérico rechazado');
+ok(firRectDesdeCliente($p1, [1, 2, 3]) === null, 'rect incompleto rechazado');
+
 echo "== 4. Firmas de 2 personas en páginas y zonas distintas ==\n";
 $doc = "$SCR/fm/manual.pdf";
 $st = "$SCR/fm/manual.state.json";
 file_put_contents($doc, $pdf);
-fmFirmarArchivo($doc, $st, 1, 'abajo-izquierda', $insp['paginas'][1], 'valido1.p12', 'FIRMANTE VALIDO UNO', '1710000009');
-ok(count((new CmsVerifier())->extraerFirmas((string)file_get_contents($doc))) === 1, 'primera firma estampada');
+// primera firma: en un RECUADRO DIBUJADO libre (como Adobe/FirmaEC), no una zona fija
+$dibujo = [90.0, 110.0, 320.0, 185.0];
+fmFirmarArchivo($doc, $st, 1, $dibujo, $insp['paginas'][1], 'valido1.p12', 'FIRMANTE VALIDO UNO', '1710000009');
+ok(count((new CmsVerifier())->extraerFirmas((string)file_get_contents($doc))) === 1, 'primera firma estampada en recuadro dibujado');
 fmFirmarArchivo($doc, $st, 2, 'arriba-derecha', $insp['paginas'][2], 'valido2.p12', 'FIRMANTE VALIDO DOS', '1710000017');
 $final = (string)file_get_contents($doc);
 ok(count((new CmsVerifier())->extraerFirmas($final)) === 2, 'segunda firma apilada (2 en total)');

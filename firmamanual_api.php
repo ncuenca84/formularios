@@ -119,8 +119,15 @@ switch ($op) {
         $cedula = preg_replace('/\D/', '', (string)($body['cedula'] ?? ''));
         if ($nombre === '') { fmJson(['ok' => false, 'mensaje' => 'No se pudo leer el nombre del certificado.']); }
         if (!isset($info['paginas'][$pagina])) { fmJson(['ok' => false, 'mensaje' => "El documento no tiene la página $pagina."]); }
+        $pag = $info['paginas'][$pagina];
+        // El navegador manda el recuadro que la persona DIBUJÓ sobre la hoja
+        // (puntos PDF). Si falta (versión vieja del navegador), se cae al grid.
+        $rect = isset($body['rect']) ? firRectDesdeCliente($pag, $body['rect']) : null;
+        if (isset($body['rect']) && $rect === null) {
+            fmJson(['ok' => false, 'mensaje' => 'Dibuje el recuadro de la firma sobre la hoja antes de firmar.']);
+        }
         try {
-            $rect = firRectLibre($info['paginas'][$pagina], $posicion);
+            if ($rect === null) { $rect = firRectLibre($pag, $posicion); }
             $prep = (new PdfSigner())->preparar($r['pdf'], $r['state'], [
                 'nombre' => $nombre, 'cedula' => $cedula, 'rol' => 'firmante',
                 'pagina' => $pagina, 'rect' => $rect,

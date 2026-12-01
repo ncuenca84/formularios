@@ -1,4 +1,7 @@
 /* Firma manual de PDFs (firmamanual.php) — complementa assets/css/firma.css */
+/* Oculta desde CSS externo (el CSP estricto bloquea los style="display:none"
+   en el HTML; el JS muestra con .style.display, que sí prevalece). */
+.oculto { display: none; }
 .fm-caja { max-width: 860px; }
 .fm-fila { display: flex; gap: 16px; flex-wrap: wrap; }
 .fm-fila .campo { flex: 1 1 220px; }
@@ -36,3 +39,50 @@
     cursor: pointer;
 }
 .fm-resultado button:hover { background: #eef7f2; }
+
+/* --- lienzo para dibujar el recuadro de la firma --- */
+.fm-herramientas { display: flex; align-items: flex-end; }
+.fm-sec {
+    padding: 8px 14px; border: 1px solid #b42318; background: #fff; color: #b42318;
+    border-radius: 6px; cursor: pointer; font-size: .9rem;
+}
+.fm-sec:hover:not(:disabled) { background: #fdecea; }
+.fm-sec:disabled { opacity: .5; cursor: default; }
+
+.fm-lienzo {
+    position: relative;
+    margin: 6px auto 4px;
+    max-width: 100%;
+    border: 1px solid #c9c9c9;
+    box-shadow: 0 1px 6px rgba(0,0,0,.12);
+    background: #f5f5f5;
+    touch-action: none;           /* el dibujo manda, no el scroll */
+    cursor: crosshair;
+    overflow: hidden;
+}
+.fm-lienzo canvas { display: block; }
+.fm-cargando {
+    position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+    background: #f5f5f5; color: #555; font-size: .95rem;
+}
+.fm-recuadro {
+    position: absolute;
+    box-sizing: border-box;
+    border: 2px dashed #14532d;
+    background: rgba(20,83,45,.12);
+    pointer-events: none;         /* los eventos los recibe el contenedor */
+}
+.fm-recuadro-txt {
+    position: absolute; left: 0; top: -1px;
+    transform: translateY(-100%);
+    background: #14532d; color: #fff;
+    font-size: 11px; line-height: 1.4; padding: 1px 6px; border-radius: 4px 4px 0 0;
+    white-space: nowrap;
+}
+.fm-tirador {
+    position: absolute; right: -5px; bottom: -5px;
+    width: 10px; height: 10px; background: #14532d; border: 2px solid #fff; border-radius: 50%;
+}
+@media (max-width: 520px) {
+    .fm-recuadro-txt { font-size: 10px; }
+}
