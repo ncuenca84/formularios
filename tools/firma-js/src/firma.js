@@ -37,6 +37,43 @@ function extraerCedula(cert) {
     return null;
 }
 
+/* ¿Es un certificado de CA? (no debe elegirse como firmante) */
+function esCA(c) {
+    try {
+        const bc = (c.extensions || []).find(e => e.name === 'basicConstraints');
+        if (bc && bc.cA) return true;
+        const cnS = (c.subject.getField('CN') || {}).value || '';
+        const cnI = (c.issuer.getField('CN') || {}).value || '';
+        return cnS !== '' && cnS === cnI;
+    } catch (e) { return false; }
+}
+
+/* Elige el MEJOR par clave-certificado: algunos .p12 renovados contienen el
+ * certificado nuevo Y el anterior (cada uno con su clave). Se prefiere el
+ * par cuyo certificado este VIGENTE; a igualdad, el que vence mas tarde.
+ * Asi se firma con el certificado renovado, como lo hace FirmaEC. */
+function parVigente(keys, certs) {
+    const pares = [];
+    for (const k of keys) {
+        for (const c of certs) {
+            try {
+                if (k && k.n && c.publicKey && c.publicKey.n && c.publicKey.n.compareTo(k.n) === 0) {
+                    pares.push({ key: k, cert: c });
+                }
+            } catch (e) { /* sigue */ }
+        }
+    }
+    if (!pares.length) return null;
+    const ahora = new Date();
+    const vigente = (c) => ahora >= c.validity.notBefore && ahora <= c.validity.notAfter;
+    pares.sort((a, b) => {
+        const va = vigente(a.cert) ? 1 : 0, vb = vigente(b.cert) ? 1 : 0;
+        if (va !== vb) return vb - va;
+        return b.cert.validity.notAfter - a.cert.validity.notAfter;
+    });
+    return pares[0];
+}
+
 function abrirP12(p12Bytes, clave) {
     let p12;
     try {
@@ -51,43 +88,30 @@ function abrirP12(p12Bytes, clave) {
         return { error: 'formato', mensaje: 'El archivo no es un contenedor .p12/.pfx valido.' };
     }
 
-    let key = null;
     const bagsK = p12.getBags({ bagType: forge.pki.oids.pkcs8ShroudedKeyBag });
     const bagsK2 = p12.getBags({ bagType: forge.pki.oids.keyBag });
     const kb = (bagsK[forge.pki.oids.pkcs8ShroudedKeyBag] || []).concat(bagsK2[forge.pki.oids.keyBag] || []);
-    if (kb.length) key = kb[0].key;
+    const keys = kb.map(b => b.key).filter(Boolean);
 
     const bagsC = p12.getBags({ bagType: forge.pki.oids.certBag });
     const certs = (bagsC[forge.pki.oids.certBag] || []).map(b => b.cert).filter(Boolean);
-    if (!key) {
+    if (!keys.length) {
         return { error: 'sin_clave_privada', mensaje: 'El archivo .p12 no contiene una clave privada.' };
     }
     if (!certs.length) {
         return { error: 'formato', mensaje: 'El archivo .p12 no contiene certificados.' };
     }
 
-    /* El certificado del firmante es el que corresponde a la clave privada. */
-    let firmante = null;
-    for (const c of certs) {
-        try {
-            if (c.publicKey && key.n && c.publicKey.n && c.publicKey.n.compareTo(key.n) === 0) {
-                firmante = c; break;
-            }
-        } catch (e) { /* sigue */ }
-    }
-    if (!firmante) {
-        /* Respaldo: nunca elegir un certificado de CA (sujeto == emisor o
-         * basicConstraints cA): seria validar las fechas del certificado
-         * equivocado. Se prefiere el primero que NO sea de CA. */
-        const esCA = (c) => {
-            try {
-                const bc = (c.extensions || []).find(e => e.name === 'basicConstraints');
-                if (bc && bc.cA) return true;
-                const cnS = (c.subject.getField('CN') || {}).value || '';
-                const cnI = (c.issuer.getField('CN') || {}).value || '';
-                return cnS !== '' && cnS === cnI;
-            } catch (e) { return false; }
-        };
+    /* El firmante es el par clave-certificado VIGENTE (ver parVigente). */
+    let key, firmante;
+    const par = parVigente(keys, certs);
+    if (par) {
+        key = par.key;
+        firmante = par.cert;
+    } else {
+        /* Respaldo sin emparejamiento posible: primera clave y primer
+         * certificado que NO sea de una CA. */
+        key = keys[0];
         firmante = certs.find(c => !esCA(c)) || certs[0];
     }
     const cadena = certs.filter(c => c !== firmante);
@@ -182,4 +206,4 @@ function firmar(opts) {
     }
 }
 
-module.exports = { firmar, inspeccionar };
+module.exports = { firmar, inspeccionar, parVigente };
