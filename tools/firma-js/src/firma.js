@@ -75,7 +75,21 @@ function abrirP12(p12Bytes, clave) {
             }
         } catch (e) { /* sigue */ }
     }
-    if (!firmante) firmante = certs[0];
+    if (!firmante) {
+        /* Respaldo: nunca elegir un certificado de CA (sujeto == emisor o
+         * basicConstraints cA): seria validar las fechas del certificado
+         * equivocado. Se prefiere el primero que NO sea de CA. */
+        const esCA = (c) => {
+            try {
+                const bc = (c.extensions || []).find(e => e.name === 'basicConstraints');
+                if (bc && bc.cA) return true;
+                const cnS = (c.subject.getField('CN') || {}).value || '';
+                const cnI = (c.issuer.getField('CN') || {}).value || '';
+                return cnS !== '' && cnS === cnI;
+            } catch (e) { return false; }
+        };
+        firmante = certs.find(c => !esCA(c)) || certs[0];
+    }
     const cadena = certs.filter(c => c !== firmante);
 
     return { key, firmante, cadena };
@@ -104,11 +118,24 @@ function firmar(opts) {
     if (r.error) return { ok: false, error: r.error, mensaje: r.mensaje };
 
     const ahora = new Date();
-    if (ahora < r.firmante.validity.notBefore || ahora > r.firmante.validity.notAfter) {
+    const cnFirmante = (r.firmante.subject.getField('CN') || {}).value || 'el titular';
+    if (ahora > r.firmante.validity.notAfter) {
         return {
             ok: false, error: 'vencido',
-            mensaje: 'El certificado de firma no esta vigente (vencio el ' +
-                r.firmante.validity.notAfter.toISOString().slice(0, 10) + ').',
+            mensaje: 'El certificado de ' + cnFirmante + ' VENCIO el ' +
+                r.firmante.validity.notAfter.toISOString().slice(0, 10) +
+                '. Si ya renovo su firma electronica, verifique que este usando el archivo .p12 ' +
+                'NUEVO (el de la renovacion), no el anterior. Si no la ha renovado, debe hacerlo ' +
+                'con su entidad certificadora.',
+            certificado: datosCert(r.firmante)
+        };
+    }
+    if (ahora < r.firmante.validity.notBefore) {
+        return {
+            ok: false, error: 'vencido',
+            mensaje: 'El certificado de ' + cnFirmante + ' aun NO esta vigente: es valido desde el ' +
+                r.firmante.validity.notBefore.toISOString().slice(0, 10) +
+                '. Verifique la fecha y hora de su computador.',
             certificado: datosCert(r.firmante)
         };
     }
