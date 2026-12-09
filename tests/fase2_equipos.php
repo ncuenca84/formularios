@@ -116,7 +116,9 @@ ok($eqFin['custodio_cedula'] === '1710000003' && $eqFin['estado'] === 'asignado'
 $bit = $db->query("SELECT COUNT(*) FROM eqr_bitacora WHERE tramite_id = $tramiteId AND accion='tramite_completado'")->fetchColumn();
 ok((int)$bit === 1, 'bitácora del cierre');
 $cierres = $db->query("SELECT COUNT(*) FROM eqr_notificaciones WHERE tramite_id = $tramiteId AND asunto LIKE 'Trámite completado%'")->fetchColumn();
-ok((int)$cierres === 3, 'alerta de cierre a admin + 2 firmantes (registradas)');
+ok((int)$cierres === 2, 'acta final SOLO a los 2 custodios (anterior + nuevo), no al administrador');
+$dest = $db->query("SELECT GROUP_CONCAT(destinatario ORDER BY destinatario) FROM eqr_notificaciones WHERE tramite_id = $tramiteId AND asunto LIKE 'Trámite completado%'")->fetchColumn();
+ok(strpos((string)$dest, 'admin.prueba@arconel.gob.ec') === false, 'el administrador NO recibe el acta final de cierre');
 copy(eqrRutaActaAbs($tramite), "$SCR/acta_traspaso_final.pdf");
 echo "  acta final: $SCR/acta_traspaso_final.pdf (" . filesize("$SCR/acta_traspaso_final.pdf") . " bytes)\n";
 

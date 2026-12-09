@@ -10,8 +10,8 @@ declare(strict_types=1);
 require_once __DIR__ . '/includes/eqr/flujo.php';
 require_once __DIR__ . '/includes/eqr/fir_flujo.php';
 
-header("Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'; " .
-       "connect-src 'self'; frame-src 'self'; img-src 'self'; base-uri 'none'; form-action 'self'");
+header("Content-Security-Policy: default-src 'none'; script-src 'self'; worker-src 'self' blob:; " .
+       "style-src 'self'; connect-src 'self'; img-src 'self' blob: data:; base-uri 'none'; form-action 'self'");
 header('X-Frame-Options: DENY');
 header('Referrer-Policy: no-referrer');
 header('X-Content-Type-Options: nosniff');
@@ -99,13 +99,13 @@ if (eqrIpBloqueada($db)) {
         Firma a su cargo: <strong><?= $e($firma['nombre']) ?></strong> (C.C. <?= $e($firma['cedula']) ?>).
         Revise el documento completo más abajo antes de firmar.</p>
 
-    <div id="mensajes" class="alerta info" style="display:none"></div>
-    <div id="detalle" class="detalle" style="display:none"></div>
+    <div id="mensajes" class="alerta info oculto"></div>
+    <div id="detalle" class="detalle oculto"></div>
 
     <h2>Estado de las firmas</h2>
     <div id="firmantes"></div>
 
-    <div id="panelFirma" style="display:none">
+    <div id="panelFirma" class="oculto">
         <h2>Firmar el documento</h2>
         <div class="campo">
             <label for="p12">Su archivo de firma electrónica (.p12 / .pfx)</label>
@@ -122,7 +122,7 @@ if (eqrIpBloqueada($db)) {
     </div>
 
     <?php if ((int)$firma['orden'] > 1): // quien INICIA el tramite no rechaza ?>
-    <div id="panelRechazo" style="display:none">
+    <div id="panelRechazo" class="oculto">
         <h2>¿No está de acuerdo?</h2>
         <p class="nota">Si no corresponde firmar, puede rechazar indicando el motivo.
             El trámite se detendrá y se avisará a los responsables.</p>
@@ -138,9 +138,15 @@ if (eqrIpBloqueada($db)) {
         funcionar o venció?</a> Puede pedir uno nuevo a su correo institucional.</p>
 
     <h2>Documento</h2>
-    <iframe id="marco" title="Documento en PDF" data-src="firmar_acta.php?t=<?= $e($token) ?>"></iframe>
+    <p class="nota">Revise el acta aquí mismo antes de firmar. Por seguridad no se puede descargar
+        durante el trámite; cuando se complete con todas las firmas, recibirá el acta final en su correo.</p>
+    <div id="actaVista" class="acta-vista" data-src="firmar_acta.php?t=<?= $e($token) ?>">
+        <p class="nota">Cargando el acta…</p>
+    </div>
 </div>
+<script src="assets/vendor/pdfjs/pdf.min.js"></script>
 <script src="assets/js/firma.bundle.js"></script>
 <script src="assets/js/firma_ui.js"></script>
+<script src="assets/js/firma_preview.js"></script>
 </body>
 </html>

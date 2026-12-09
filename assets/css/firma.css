@@ -40,3 +40,10 @@ a { color: var(--azul); }
 
 .cajareal { border: 1px solid #b9d4f0; background: #f4f9ff; border-radius: 10px; padding: 14px 18px; margin: 16px 0; }
 .cajareal h2 { margin-top: 0; border: none; }
+
+/* Oculto desde CSS externo (el CSP estricto bloquea los style="display:none" del HTML;
+   el JS muestra con .style.display, que prevalece sobre esta clase). */
+.oculto { display: none; }
+
+/* Vista del acta como imagenes en la pagina de firma (sin descarga del PDF). */
+.acta-vista { margin: 8px 0; }

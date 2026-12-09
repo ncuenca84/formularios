@@ -7,6 +7,16 @@ require_once __DIR__ . '/includes/eqr/fir_flujo.php';
 $db = getDB();
 $token = (string)($_GET['t'] ?? '');
 
+// El acta NO se entrega como descarga directa: solo para la vista previa de la
+// página de firma, que pide el PDF con esta cabecera (así nadie puede bajar el
+// PDF, firmarlo por fuera en FirmaEC y romper el circuito). La copia oficial se
+// recibe por correo cuando el trámite se completa.
+if (($_SERVER['HTTP_X_ACTA_PREVIEW'] ?? '') !== '1') {
+    http_response_code(403);
+    header('Content-Type: text/plain; charset=utf-8');
+    exit('El acta solo puede verse desde la página de firma. Cuando el trámite se complete, recibirá el acta final por correo.');
+}
+
 $path = null;
 $codigo = null;
 if (($ctx = eqrFirmaPorToken($db, $token)) !== null) {

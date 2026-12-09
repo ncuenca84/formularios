@@ -234,9 +234,14 @@ class Notificador
         $adjunto = [['path' => $actaPath, 'nombre' => 'ACTA_' . $tramite['codigo'] . '.pdf']];
 
         $asunto = "Trámite completado — {$tramite['codigo']}";
-        $destinos = [$tramite['admin_contrato_correo']];
+        // El acta final (para su resguardo) va a los CUSTODIOS involucrados, no
+        // al administrador del contrato (que ya la tiene en el panel). En un
+        // traspaso: custodio anterior + nuevo; en asignación/reposición: el que
+        // recibe; en devolución: el que devuelve.
+        $destinos = [];
         foreach ($firmas as $f) {
-            if (!in_array($f['correo'], $destinos, true) && $f['correo'] !== '') { $destinos[] = $f['correo']; }
+            if ($f['rol'] === 'administrador') { continue; }
+            if ($f['correo'] !== '' && !in_array($f['correo'], $destinos, true)) { $destinos[] = $f['correo']; }
         }
         $ultimo = ['ok' => true, 'error' => null];
         foreach ($destinos as $d) {
