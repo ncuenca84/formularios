@@ -198,40 +198,65 @@ $firmanteDtic = $hayDelegado
             <label class="form-label">Equipo *</label>
             <select name="equipo_id" id="equipo_id" class="form-select" required>
                 <option value="">— Elija primero el tipo de trámite —</option>
-                <?php foreach ($equipos as $eq): ?>
-                    <option value="<?= (int)$eq['id'] ?>" data-estado="<?= e($eq['estado']) ?>"
-                            data-abiertos="<?= (int)$eq['abiertos'] ?>" hidden>
-                        <?= e($eq['codigo_interno']) ?> — <?= e($eq['marca']) ?> <?= e($eq['modelo']) ?>
-                        (Serie <?= e($eq['serie']) ?>)<?=
-                        $eq['estado'] === 'asignado' ? ' — Custodio: ' . e((string)$eq['custodio_nombre']) : ' — EN STOCK'
-                        ?><?= (int)$eq['abiertos'] > 0 ? ' [TIENE TRÁMITE ABIERTO]' : '' ?>
-                    </option>
-                <?php endforeach; ?>
             </select>
-            <div class="form-text">Asignación: solo equipos en stock. Traspaso y devolución: solo equipos
-                asignados y sin otro trámite abierto.</div>
+            <div class="form-text">Escriba para <strong>buscar</strong> por código, serie, marca, modelo
+                o custodio. Asignación: solo equipos en stock. Traspaso, devolución y reposición: solo
+                equipos asignados y sin otro trámite abierto.</div>
         </div>
         <button class="btn btn-success">Continuar <i class="bi bi-arrow-right"></i></button>
         <a href="eqr_tramites.php" class="btn btn-outline-secondary">Cancelar</a>
     </form>
 </div>
+<?php
+// Datos de los equipos para el buscador (se filtran por tipo en el navegador).
+$equiposJs = array_map(function (array $eq): array {
+    $txt = $eq['codigo_interno'] . ' — ' . trim((string)$eq['marca'] . ' ' . (string)$eq['modelo'])
+         . ' (Serie ' . $eq['serie'] . ')'
+         . ($eq['estado'] === 'asignado'
+            ? ' — Custodio: ' . ((string)$eq['custodio_nombre'] !== '' ? $eq['custodio_nombre'] : 's/ nombre')
+            : ' — EN STOCK')
+         . ((int)$eq['abiertos'] > 0 ? ' [TIENE TRÁMITE ABIERTO]' : '');
+    return ['id' => (int)$eq['id'], 'estado' => $eq['estado'],
+            'abiertos' => (int)$eq['abiertos'], 'texto' => $txt];
+}, $equipos);
+?>
+<link rel="stylesheet" href="../assets/vendor/tom-select/tom-select.bootstrap5.min.css">
+<script src="../assets/vendor/tom-select/tom-select.complete.min.js"></script>
 <script>
 (function () {
-    var sel = document.getElementById('equipo_id');
+    var EQUIPOS = <?= json_encode($equiposJs, JSON_UNESCAPED_UNICODE) ?>;
+    var ts = new TomSelect('#equipo_id', {
+        valueField: 'id', labelField: 'texto', searchField: ['texto'],
+        maxOptions: null, maxItems: 1, allowEmptyOption: true,
+        placeholder: 'Escriba código, serie, marca, modelo o custodio…',
+        render: {
+            no_results: function () {
+                return '<div class="no-results py-2 px-3 text-muted">Sin equipos elegibles para este tipo de trámite.</div>';
+            }
+        }
+    });
+
     function filtra() {
         var tipo = (document.querySelector('.tipo-radio:checked') || {}).value || '';
         var quiere = tipo === 'asignacion' ? 'en_stock' : (tipo ? 'asignado' : '');
-        var primero = null;
-        for (var i = 0; i < sel.options.length; i++) {
-            var o = sel.options[i];
-            if (!o.value) { continue; }
-            var visible = quiere !== '' && o.dataset.estado === quiere && o.dataset.abiertos === '0';
-            o.hidden = !visible;
-            o.disabled = !visible;
-            if (visible && !primero) { primero = o; }
+        ts.clear(true);
+        ts.clearOptions();
+        if (quiere) {
+            EQUIPOS.forEach(function (eq) {
+                if (eq.estado !== quiere) { return; }
+                // los que ya tienen trámite abierto se muestran pero no se pueden elegir
+                ts.addOption({ id: eq.id, texto: eq.texto, disabled: eq.abiertos > 0 });
+            });
+            ts.enable();
+            ts.settings.placeholder = 'Escriba código, serie, marca, modelo o custodio…';
+        } else {
+            ts.disable();
+            ts.settings.placeholder = 'Elija primero el tipo de trámite…';
         }
-        sel.value = '';
+        ts.refreshOptions(false);
+        ts.sync();
     }
+
     document.querySelectorAll('.tipo-radio').forEach(function (r) { r.addEventListener('change', filtra); });
     filtra();
 })();

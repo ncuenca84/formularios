@@ -66,6 +66,16 @@ $tipos = ['asignacion' => 'Asignación', 'traspaso' => 'Traspaso', 'devolucion' 
             jamás se envían al servidor.</p>
     </div>
 
+    <?php if (trim((string)$tramite['admin_contrato_correo']) !== ''): ?>
+    <h2>¿No es usted el administrador/delegado?</h2>
+    <p class="nota">Si no tiene aquí el certificado del administrador del contrato, envíele el enlace
+        por correo para que firme esta acta a distancia (igual que el resto de firmantes).</p>
+    <form method="post" action="eqr_tramite_ver.php?id=<?= (int)$id ?>">
+        <?= eqrCsrfCampo() ?><input type="hidden" name="accion" value="enviar_admin">
+        <button type="submit" class="boton">Enviar el enlace a <?= e($tramite['admin_contrato_correo']) ?></button>
+    </form>
+    <?php endif; ?>
+
     <p>
         <a class="boton" href="eqr_tramite_ver.php?id=<?= (int)$id ?>">Volver al detalle del trámite</a>
         <a class="boton" href="eqr_tramites.php">Ir a la bandeja</a>

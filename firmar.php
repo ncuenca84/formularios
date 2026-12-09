@@ -85,6 +85,8 @@ if (eqrIpBloqueada($db)) {
 <div class="caja">
     <h1>Firma electrónica de documentos</h1>
     <div class="alerta error"><?= $e($problema) ?></div>
+    <p class="nota"><a href="reenviar_enlace.php">¿Su enlace no funciona o venció? Recupérelo aquí</a>:
+        escriba su cédula y le enviamos uno nuevo a su correo institucional.</p>
 </div>
 </body>
 </html>
@@ -131,6 +133,9 @@ if (eqrIpBloqueada($db)) {
         <button id="btnRechazar" type="button">Rechazar</button>
     </div>
     <?php endif; ?>
+
+    <p class="nota"><a href="reenviar_enlace.php?c=<?= $e($firma['cedula']) ?>">¿El enlace dejó de
+        funcionar o venció?</a> Puede pedir uno nuevo a su correo institucional.</p>
 
     <h2>Documento</h2>
     <iframe id="marco" title="Documento en PDF" data-src="firmar_acta.php?t=<?= $e($token) ?>"></iframe>

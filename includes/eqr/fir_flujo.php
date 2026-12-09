@@ -200,6 +200,55 @@ function firFirmaPorToken(PDO $db, string $token): ?array
     return ['firma' => $firma, 'documento' => $doc];
 }
 
+/**
+ * AUTOSERVICIO de reenvío: dada una cédula, genera un enlace NUEVO para TODA
+ * firma que esté pendiente a su nombre (actas de equipos y formularios) y lo
+ * manda a su correo institucional YA REGISTRADO (nunca a uno que escriba la
+ * persona). Regenerar el token reinicia además los intentos fallidos, así que
+ * sirve para enlaces vencidos, reemplazados o bloqueados por intentos.
+ * Devuelve ['enviados'=>int, 'fallidos'=>int, 'cedula_ok'=>bool].
+ */
+function eqrReenviarEnlacePorCedula(PDO $db, string $cedula): array
+{
+    $cedula = preg_replace('/\D/', '', $cedula);
+    if (strlen($cedula) === 9 && eqrValidarCedula('0' . $cedula)) { $cedula = '0' . $cedula; }
+    $res = ['enviados' => 0, 'fallidos' => 0, 'cedula_ok' => eqrValidarCedula($cedula)];
+    if (!$res['cedula_ok']) { return $res; }
+    $notif = new Notificador();
+
+    // Actas de equipos (eqr): solo trámites vivos y la firma de su turno.
+    $st = $db->prepare("SELECT f.* FROM eqr_firmas f JOIN eqr_tramites t ON t.id = f.tramite_id
+                        WHERE f.cedula = ? AND f.estado = 'pendiente'
+                          AND t.estado IN ('borrador','en_firma')");
+    $st->execute([$cedula]);
+    foreach ($st->fetchAll() as $firma) {
+        if (trim((string)$firma['correo']) === '') { continue; }
+        $tramite = eqrTramitePorId($db, (int)$firma['tramite_id']);
+        if (!$tramite) { continue; }
+        $tk = eqrTokenNuevo($db, (int)$firma['id']);
+        $r = $notif->notificarTurno($db, $tramite, $firma, eqrUrlFirma($tk['token']), $tk['expira']);
+        $r['ok'] ? $res['enviados']++ : $res['fallidos']++;
+        eqrFlujoBitacora($db, (int)$tramite['equipo_id'], (int)$tramite['id'], 'enlace_autoservicio',
+            ['orden' => $firma['orden'], 'correo' => $firma['correo'], 'ok' => (int)$r['ok']], 'publico');
+    }
+
+    // Formularios en firma (fir).
+    $st = $db->prepare("SELECT f.* FROM fir_firmas f JOIN fir_documentos d ON d.id = f.documento_id
+                        WHERE f.cedula = ? AND f.estado = 'pendiente' AND d.estado = 'en_firma'");
+    $st->execute([$cedula]);
+    foreach ($st->fetchAll() as $firma) {
+        if (trim((string)$firma['correo']) === '') { continue; }
+        $doc = firDocumentoPorId($db, (int)$firma['documento_id']);
+        if (!$doc) { continue; }
+        $tk = firTokenNuevo($db, (int)$firma['id']);
+        $r = $notif->notificarTurnoDoc($db, $doc, $firma, eqrUrlFirma($tk['token']), $tk['expira']);
+        $r['ok'] ? $res['enviados']++ : $res['fallidos']++;
+        eqrFlujoBitacora($db, null, null, 'enlace_autoservicio_doc',
+            ['codigo' => $doc['codigo'], 'orden' => $firma['orden'], 'ok' => (int)$r['ok']], 'publico');
+    }
+    return $res;
+}
+
 /** Misma logica de turno/vencimiento que las actas de equipos. */
 function firTokenProblema(array $firma, array $doc): ?string
 {

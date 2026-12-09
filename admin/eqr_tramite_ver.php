@@ -22,6 +22,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $r = eqrReenviarEnlace($db, $tramite, $usuario);
             eqrFlash($r['ok'] ? 'Enlace reenviado a ' . $r['correo'] . ' (el anterior quedó sin efecto).'
                               : 'No se pudo reenviar: ' . $r['error'], $r['ok'] ? 'success' : 'error');
+        } elseif ($accion === 'enviar_admin') {
+            $r = eqrEnviarEnlacePrimeraFirma($db, $tramite, $usuario);
+            eqrFlash($r['ok'] ? 'Enlace enviado a ' . $r['correo'] . ': el administrador/delegado puede firmar a distancia desde su correo.'
+                              : 'No se pudo enviar: ' . $r['error'], $r['ok'] ? 'success' : 'error');
         } elseif ($accion === 'anular') {
             $motivo = trim((string)($_POST['motivo'] ?? ''));
             if (mb_strlen($motivo) < 5) {
@@ -166,6 +170,14 @@ eqrHeader('Trámite ' . $tramite['codigo'], 'tramites');
                       && in_array($tramite['estado'], ['borrador', 'en_firma'], true)): ?>
                 <a class="btn btn-success" href="eqr_tramite_firmar.php?id=<?= $id ?>">
                     <i class="bi bi-pen"></i> Firmar como administrador</a>
+                <?php if (trim((string)$tramite['admin_contrato_correo']) !== ''): ?>
+                <form method="post" class="d-inline"
+                      onsubmit="return confirm('¿Enviar el enlace de firma al administrador/delegado (<?= e($tramite['admin_contrato_correo']) ?>) para que firme a distancia?');">
+                    <?= eqrCsrfCampo() ?><input type="hidden" name="accion" value="enviar_admin">
+                    <button class="btn btn-outline-success"><i class="bi bi-envelope-arrow-up"></i>
+                        Enviar enlace al administrador para firmar a distancia</button>
+                </form>
+                <?php endif; ?>
             <?php endif; ?>
             <?php if ($pendiente && $pendiente['rol'] !== 'administrador' && $tramite['estado'] === 'en_firma'): ?>
                 <form method="post" class="d-inline">

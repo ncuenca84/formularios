@@ -505,6 +505,33 @@ function eqrReenviarEnlace(PDO $db, array $tramite, string $actor): array
         : ['ok' => false, 'error' => $r['error'], 'correo' => $firma['correo']];
 }
 
+/**
+ * Envía por correo al ADMINISTRADOR/DELEGADO el enlace para que firme la
+ * PRIMERA firma a distancia, en vez de exigir su .p12 en el panel. Útil cuando
+ * quien opera el panel no es el administrador del contrato. Solo aplica si esa
+ * primera firma sigue pendiente y sin firmar.
+ */
+function eqrEnviarEnlacePrimeraFirma(PDO $db, array $tramite, string $actor): array
+{
+    if (!in_array($tramite['estado'], ['borrador', 'en_firma'], true)) {
+        return ['ok' => false, 'error' => 'El trámite ya no admite la firma del administrador.'];
+    }
+    $firma = eqrFirmaPendiente($db, (int)$tramite['id']);
+    if (!$firma || (int)$firma['orden'] !== 1 || $firma['rol'] !== 'administrador') {
+        return ['ok' => false, 'error' => 'La primera firma (del administrador del contrato) ya no está pendiente.'];
+    }
+    if (trim((string)$firma['correo']) === '') {
+        return ['ok' => false, 'error' => 'El administrador/delegado no tiene un correo registrado en el acta para enviarle el enlace.'];
+    }
+    $tk = eqrTokenNuevo($db, (int)$firma['id']);
+    eqrFlujoBitacora($db, (int)$tramite['equipo_id'], (int)$tramite['id'], 'enlace_admin_enviado',
+        ['correo' => $firma['correo']], $actor);
+    $r = (new Notificador())->notificarTurno($db, $tramite, $firma, eqrUrlFirma($tk['token']), $tk['expira']);
+    return $r['ok']
+        ? ['ok' => true, 'error' => null, 'correo' => $firma['correo']]
+        : ['ok' => false, 'error' => $r['error'], 'correo' => $firma['correo']];
+}
+
 // =====================================================================
 //  Salida de equipo (formulario 7 publico)
 // =====================================================================
