@@ -69,7 +69,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $paso = 2;
     }
 
-    if (!$errores && $accion === 'crear') {
+    if (!$errores && in_array($accion, ['crear', 'crear_enviar'], true)) {
         $paso = 2;
         $limpia = fn($k) => trim((string)($_POST[$k] ?? ''));
 
@@ -134,7 +134,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             try {
                 $usuario = 'admin:' . ($_SESSION['admin_nombre'] ?? 'desconocido');
                 $tramiteId = eqrCrearTramite($db, $tipo, $equipoSel, $contrato, $datos, $usuario);
-                header('Location: eqr_tramite_firmar.php?id=' . $tramiteId);
+                if ($accion === 'crear_enviar') {
+                    // El operador NO es el administrador: se le manda el enlace
+                    // de la 1ª firma al administrador/delegado para que firme a distancia.
+                    $r = eqrEnviarEnlacePrimeraFirma($db, eqrTramitePorId($db, $tramiteId), $usuario);
+                    eqrFlash($r['ok']
+                        ? 'Acta generada. Enviamos el enlace a ' . $r['correo'] . ' para que el administrador/delegado firme a distancia.'
+                        : 'Acta generada, pero no se pudo enviar el enlace: ' . $r['error'] . ' Puede reenviarlo desde el detalle del trámite.',
+                        $r['ok'] ? 'success' : 'error');
+                    header('Location: eqr_tramite_ver.php?id=' . $tramiteId);
+                } else {
+                    header('Location: eqr_tramite_firmar.php?id=' . $tramiteId);
+                }
                 exit;
             } catch (Throwable $ex) {
                 $errores[] = 'No se pudo crear el trámite: ' . $ex->getMessage();
@@ -279,7 +290,6 @@ $equiposJs = array_map(function (array $eq): array {
         serie <?= e($equipoSel['serie']) ?>)</h6>
     <form method="post">
         <?= eqrCsrfCampo() ?>
-        <input type="hidden" name="accion" value="crear">
         <input type="hidden" name="tipo" value="<?= e($tipo) ?>">
         <input type="hidden" name="equipo_id" value="<?= (int)$equipoSel['id'] ?>">
 
@@ -352,13 +362,18 @@ $equiposJs = array_map(function (array $eq): array {
                 <input name="observaciones" class="form-control" value="<?= $v('observaciones') ?>"></div>
         </div>
 
-        <div class="mt-4">
-            <button class="btn btn-success"><i class="bi bi-file-earmark-text"></i>
-                Generar el acta y pasar a mi firma</button>
+        <div class="mt-4 d-flex flex-wrap gap-2">
+            <button name="accion" value="crear" class="btn btn-success"><i class="bi bi-pen"></i>
+                Generar el acta y firmarla yo (soy el administrador)</button>
+            <button name="accion" value="crear_enviar" class="btn btn-outline-success"><i class="bi bi-envelope-arrow-up"></i>
+                Generar el acta y enviar el enlace al administrador/delegado</button>
             <a href="eqr_tramite_nuevo.php" class="btn btn-outline-secondary">Volver</a>
         </div>
-        <p class="text-muted small mt-2">Al continuar se genera el acta y el trámite queda en
-            <strong>borrador</strong>. Nada se envía a nadie hasta que usted la firme en el paso 3.</p>
+        <p class="text-muted small mt-2">El acta se genera y el trámite queda en <strong>borrador</strong>.
+            Con el primer botón usted firma ahora con su .p12. Con el segundo, le llega el enlace por correo
+            a <strong><?= e($firmanteDtic['nombre']) ?></strong> para que firme a distancia (útil si usted no
+            es el administrador/delegado). Al resto de firmantes no se les envía nada hasta que esa primera
+            firma esté puesta.</p>
     </form>
 </div>
 <script>
