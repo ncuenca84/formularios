@@ -14,6 +14,7 @@ $suites = [
     'Formularios: firma en linea (fase 4)' => 'fase4_formularios.php',
     'Firma manual de PDFs (fase 6)' => 'fase6_pdf_libre.php',
     'Robustez de enlaces de firma (fase 7)' => 'fase7_enlaces.php',
+    'Formulario 9: permisos QUIPUX (fase 8)' => 'fase8_quipux.php',
 ];
 
 $fallos = 0;

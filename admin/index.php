@@ -409,6 +409,62 @@ try {
                         </div>
                     </div>
 
+                    <div class="border rounded p-3 mb-3">
+                        <h6 class="fw-bold" style="color:#003366;"><i class="bi bi-folder-check"></i> Administrador Institucional de Quipux (AIQ)</h6>
+                        <p class="text-muted small">Valida TODAS las solicitudes del Formulario 9 (permisos QUIPUX).</p>
+                        <div class="row">
+                            <div class="col-md-4 mb-2">
+                                <label class="form-label fw-bold">Nombre Completo</label>
+                                <input type="text" name="aiq_nombre" class="form-control"
+                                       value="<?= htmlspecialchars($config['aiq_nombre'] ?? '') ?>">
+                            </div>
+                            <div class="col-md-4 mb-2">
+                                <label class="form-label fw-bold">Cedula</label>
+                                <input type="text" name="aiq_cedula" class="form-control"
+                                       value="<?= htmlspecialchars($config['aiq_cedula'] ?? '') ?>">
+                            </div>
+                            <div class="col-md-4 mb-2">
+                                <label class="form-label fw-bold">Cargo</label>
+                                <input type="text" name="aiq_cargo" class="form-control"
+                                       value="<?= htmlspecialchars($config['aiq_cargo'] ?? '') ?>">
+                            </div>
+                            <div class="col-md-6 mb-2">
+                                <label class="form-label fw-bold">Correo institucional</label>
+                                <input type="email" name="aiq_correo" class="form-control"
+                                       value="<?= htmlspecialchars($config['aiq_correo'] ?? '') ?>">
+                                <small class="text-muted">Ahi le llega su enlace de firma en linea del Formulario 9.</small>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="border rounded p-3 mb-3">
+                        <h6 class="fw-bold" style="color:#003366;"><i class="bi bi-archive"></i> Dirección de Gestión Documental y Archivo (DGDA)</h6>
+                        <p class="text-muted small">Valida el Formulario 9 SOLO cuando se solicita un permiso que requiere su visto bueno.</p>
+                        <div class="row">
+                            <div class="col-md-4 mb-2">
+                                <label class="form-label fw-bold">Nombre Completo</label>
+                                <input type="text" name="dgda_nombre" class="form-control"
+                                       value="<?= htmlspecialchars($config['dgda_nombre'] ?? '') ?>">
+                            </div>
+                            <div class="col-md-4 mb-2">
+                                <label class="form-label fw-bold">Cedula</label>
+                                <input type="text" name="dgda_cedula" class="form-control"
+                                       value="<?= htmlspecialchars($config['dgda_cedula'] ?? '') ?>">
+                            </div>
+                            <div class="col-md-4 mb-2">
+                                <label class="form-label fw-bold">Cargo</label>
+                                <input type="text" name="dgda_cargo" class="form-control"
+                                       value="<?= htmlspecialchars($config['dgda_cargo'] ?? '') ?>">
+                            </div>
+                            <div class="col-md-6 mb-2">
+                                <label class="form-label fw-bold">Correo institucional</label>
+                                <input type="email" name="dgda_correo" class="form-control"
+                                       value="<?= htmlspecialchars($config['dgda_correo'] ?? '') ?>">
+                                <small class="text-muted">Ahi le llega su enlace de firma en linea del Formulario 9 (si aplica).</small>
+                            </div>
+                        </div>
+                    </div>
+
                     <button type="submit" class="btn btn-primary"><i class="bi bi-save"></i> Guardar Autoridades</button>
                 </form>
             </div>

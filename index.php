@@ -55,6 +55,12 @@ $formularios = [
         'color' => '#B45309',
         'descripcion' => 'Solicitud de una cuenta adicional de correo electronico institucional (ej: cuentas de area o de servicio). Se firma EN LINEA junto con su jefe inmediato.',
     ],
+    9 => [
+        'titulo' => 'Acuerdo de Responsabilidad de Permisos QUIPUX',
+        'icono' => 'bi-folder-check',
+        'color' => '#1F6FEB',
+        'descripcion' => 'Solicitud y acuerdo de responsabilidad para permisos especiales en el Sistema de Gestion Documental QUIPUX. Se firma EN LINEA: usted, su jefe inmediato, el Administrador de Quipux (AIQ) y, si aplica, la DGDA.',
+    ],
 ];
 ?>
 <!DOCTYPE html>

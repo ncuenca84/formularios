@@ -133,6 +133,14 @@ try {
                 'dtic_cedula',
                 'dtic_cargo',
                 'dtic_correo',
+                'aiq_nombre',
+                'aiq_cedula',
+                'aiq_cargo',
+                'aiq_correo',
+                'dgda_nombre',
+                'dgda_cedula',
+                'dgda_cargo',
+                'dgda_correo',
             ];
             $stmt = $db->prepare("INSERT INTO configuracion (clave, valor) VALUES (?, ?)
                                   ON DUPLICATE KEY UPDATE valor = VALUES(valor)");

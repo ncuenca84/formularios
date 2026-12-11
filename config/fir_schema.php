@@ -78,10 +78,24 @@ function firMigrar(PDO $db): array
 
     // Correos de las autoridades prellenadas (editables en el admin)
     $stmt = $db->prepare("INSERT IGNORE INTO configuracion (clave, valor) VALUES (?, ?)");
-    foreach (['osi_correo' => '', 'dtic_correo' => ''] as $k => $v) {
+    $autoridades = [
+        'osi_correo' => '', 'dtic_correo' => '',
+        // Formulario 9 (QUIPUX): AIQ fijo + DGDA condicional. El admin completa
+        // cédula/correo; el nombre del AIQ viene prellenado y es editable.
+        'aiq_nombre' => 'Juan Carlos Bolaños Tarapues', 'aiq_cedula' => '', 'aiq_cargo' => '', 'aiq_correo' => '',
+        'dgda_nombre' => '', 'dgda_cedula' => '', 'dgda_cargo' => '', 'dgda_correo' => '',
+    ];
+    foreach ($autoridades as $k => $v) {
         $stmt->execute([$k, $v]);
     }
     $log[] = 'Configuración de correos de autoridades verificada.';
+
+    // Metadatos de encabezado del Formulario 9 (editables en el admin).
+    $db->prepare("INSERT IGNORE INTO formularios_meta
+                    (formulario_id, codigo_doc, version, nro_acta, fecha_aprobacion, titulo_encabezado)
+                  VALUES (9, 'GTIC.PA.FO.07', '01', '', '', ?)")
+       ->execute(['ACUERDO DE RESPONSABILIDAD PARA LA ASIGNACION DE PERMISOS EN EL SISTEMA DE GESTION DOCUMENTAL QUIPUX']);
+    $log[] = 'Metadatos del Formulario 9 (QUIPUX) verificados.';
 
     return $log;
 }

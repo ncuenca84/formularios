@@ -473,6 +473,52 @@ function firReenviarEnlace(PDO $db, array $doc, string $actor): array
  * Devuelve [firmantes[], errores[]]. Cada firmante: rol, etiqueta, nombre,
  * cedula, correo, cargo. El primero firma al enviar; el resto por correo.
  */
+/**
+ * Catálogo de permisos del Sistema de Gestión Documental QUIPUX (formulario 9).
+ * 'dgda' = true cuando ese permiso requiere la validación de la Dirección de
+ * Gestión Documental y Archivo (según el documento GTIC.PA.FO.07).
+ * La clave (a..n) es también el sufijo de los campos del formulario:
+ *   permiso_<letra> (checkbox "1") y justif_<letra> (texto).
+ */
+function firPermisosQuipux(): array
+{
+    return [
+        'a' => ['Administrar listas de la institución', false],
+        'b' => ['Bandeja de entrada', true],
+        'c' => ['Consultar documentos', false],
+        'd' => ['Creación de usuarios ciudadanos', true],
+        'e' => ['Creación de documentos de entrada', true],
+        'f' => ['Digitalizar documentos', false],
+        'g' => ['Impresión de documentos', false],
+        'h' => ['Recibir documentos de ciudadanos', true],
+        'i' => ['Recibir documentos externos dirigidos', true],
+        'j' => ['Redireccionar a edición', false],
+        'k' => ['Reporte informe anual', false],
+        'l' => ['Reportes', false],
+        'm' => ['Tramitar documentos ciudadanos', true],
+        'n' => ['Usuario público', false],
+    ];
+}
+
+/** Permisos QUIPUX marcados en el formulario (clave => [label, dgda]). */
+function firQuipuxPermisosSeleccionados(array $d): array
+{
+    $sel = [];
+    foreach (firPermisosQuipux() as $k => $info) {
+        if (!empty($d['permiso_' . $k])) { $sel[$k] = $info; }
+    }
+    return $sel;
+}
+
+/** ¿Alguno de los permisos marcados requiere validación de la DGDA? */
+function firQuipuxRequiereDGDA(array $d): bool
+{
+    foreach (firQuipuxPermisosSeleccionados($d) as [$label, $dgda]) {
+        if ($dgda) { return true; }
+    }
+    return false;
+}
+
 function firFirmantesPorTipo(int $tipo, array $d, array $config, string $dominio): array
 {
     $errores = [];
@@ -582,6 +628,31 @@ function firFirmantesPorTipo(int $tipo, array $d, array $config, string $dominio
             $agrega('autorizador', 'Director/Coordinador/Jefe de Area (autoriza)',
                 $d['autorizador_nombre'] ?? '', $d['autorizador_cedula'] ?? '',
                 $d['autorizador_correo'] ?? '', $d['autorizador_cargo'] ?? '', true);
+            break;
+
+        case 9:
+            // Acuerdo de permisos QUIPUX: solicitante + jefe inmediato + AIQ
+            // (autoridad fija) y, SOLO SI algún permiso lo requiere, la DGDA.
+            $agrega('solicitante', 'Servidor público / trabajador habilitado',
+                $d['nombre_completo'] ?? '', $d['cedula'] ?? '', $d['correo'] ?? '',
+                $d['cargo'] ?? '', true);
+            $agrega('jefe_inmediato', 'Coordinador/a — Director/a (jefe inmediato superior)',
+                $d['autorizador_nombre'] ?? '', $d['autorizador_cedula'] ?? '',
+                $d['autorizador_correo'] ?? '', $d['autorizador_cargo'] ?? '', true);
+            $agrega('aiq', 'Validación — Administrador Institucional de Quipux (AIQ)',
+                $config['aiq_nombre'] ?? '', $config['aiq_cedula'] ?? '',
+                $config['aiq_correo'] ?? '', $config['aiq_cargo'] ?? '', true);
+            if (empty($config['aiq_correo'])) {
+                $errores[] = 'Falta configurar el Administrador Institucional de Quipux (AIQ) en el panel de administración (Autoridades). Avise a la DTIC.';
+            }
+            if (firQuipuxRequiereDGDA($d)) {
+                $agrega('dgda', 'Validación — Dirección de Gestión Documental y Archivo (DGDA)',
+                    $config['dgda_nombre'] ?? '', $config['dgda_cedula'] ?? '',
+                    $config['dgda_correo'] ?? '', $config['dgda_cargo'] ?? '', true);
+                if (empty($config['dgda_correo'])) {
+                    $errores[] = 'Uno de los permisos marcados requiere validación de la DGDA, pero falta configurar esa autoridad en el panel (Autoridades). Avise a la DTIC.';
+                }
+            }
             break;
     }
 

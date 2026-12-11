@@ -18,11 +18,12 @@ $nombresFormulario = [
     6 => 'Accesos Especiales Internet',
     7 => 'Autorizacion de Salida de Equipo de Computo',
     8 => 'Solicitud de Cuenta Adicional de Correo Electronico',
+    9 => 'Acuerdo de Responsabilidad de Permisos QUIPUX',
 ];
 
 $tipoFormulario = (int)($_POST['tipo_formulario'] ?? 0);
 
-if ($_SERVER['REQUEST_METHOD'] !== 'POST' || $tipoFormulario < 1 || $tipoFormulario > 8) {
+if ($_SERVER['REQUEST_METHOD'] !== 'POST' || $tipoFormulario < 1 || $tipoFormulario > 9) {
     echo '<script>window.location.href="index.php";</script>';
     exit;
 }
@@ -37,7 +38,7 @@ $fecha = date('d/m/Y');
 
 // Firmantes del circuito de firma en linea (formularios 1 a 6)
 $firmantes = [];
-if ($tipoFormulario >= 1 && $tipoFormulario <= 8 && $tipoFormulario !== 7) {
+if ($tipoFormulario >= 1 && $tipoFormulario <= 9 && $tipoFormulario !== 7) {
     [$firmantes, $erroresFirmantes] = firFirmantesPorTipo($tipoFormulario, $_POST, $config,
         getConfig('eqr_dominio_correo', 'arconel.gob.ec'));
     $errores = array_merge($errores, $erroresFirmantes);
@@ -221,6 +222,25 @@ function validarPorTipo(int $tipo, array $post): array
             if (empty($post['cuenta_sugerida'])) $errores[] = 'El nombre sugerido para la nueva cuenta es obligatorio.';
             if (empty($post['justificacion'])) $errores[] = 'La justificacion es obligatoria.';
             break;
+
+        case 9:
+            if (empty($post['nombre_completo'])) $errores[] = 'El nombre del servidor habilitado es obligatorio.';
+            if (empty($post['cedula'])) $errores[] = 'La cedula del servidor es obligatoria.';
+            if (empty($post['area'])) $errores[] = 'La Coordinacion/Direccion es obligatoria.';
+            if (!empty($post['correo']) && !filter_var(trim($post['correo']), FILTER_VALIDATE_EMAIL)) $errores[] = 'Correo del servidor invalido.';
+            if (empty($post['autorizador_nombre'])) $errores[] = 'El nombre del jefe inmediato (Coordinador/Director) es obligatorio.';
+            if (empty($post['autorizador_cedula'])) $errores[] = 'La cedula del jefe inmediato es obligatoria.';
+            $selPerm = firQuipuxPermisosSeleccionados($post);
+            if (!$selPerm) {
+                $errores[] = 'Seleccione al menos un permiso del sistema QUIPUX.';
+            } else {
+                foreach ($selPerm as $k => $info) {
+                    if (trim((string)($post['justif_' . $k] ?? '')) === '') {
+                        $errores[] = 'Escriba la justificacion del permiso: ' . $info[0] . '.';
+                    }
+                }
+            }
+            break;
     }
 
     return $errores;
@@ -271,6 +291,7 @@ function extraerDatosPrincipales(int $tipo, array $datos): array
         case 6:
         case 7:
         case 8:
+        case 9:
             return array_merge($base, [
                 'nombre_completo' => $datos['nombre_completo'] ?? '',
                 'cedula' => $datos['cedula'] ?? '',
