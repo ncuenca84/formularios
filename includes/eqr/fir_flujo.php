@@ -646,12 +646,16 @@ function firFirmantesPorTipo(int $tipo, array $d, array $config, string $dominio
                 $errores[] = 'Falta configurar el Administrador Institucional de Quipux (AIQ) en el panel de administración (Autoridades). Avise a la DTIC.';
             }
             if (firQuipuxRequiereDGDA($d)) {
+                // La DGDA viene del panel (Autoridades), pero es EDITABLE en el
+                // formulario: si cambió de titular y aún no se actualizó en el
+                // sistema, se usa lo escrito para que el trámite no se detenga.
+                $pref = fn(string $fk, string $ck) => trim((string)($d[$fk] ?? '')) !== ''
+                    ? $d[$fk] : ($config[$ck] ?? '');
                 $agrega('dgda', 'Validación — Dirección de Gestión Documental y Archivo (DGDA)',
-                    $config['dgda_nombre'] ?? '', $config['dgda_cedula'] ?? '',
-                    $config['dgda_correo'] ?? '', $config['dgda_cargo'] ?? '', true);
-                if (empty($config['dgda_correo'])) {
-                    $errores[] = 'Uno de los permisos marcados requiere validación de la DGDA, pero falta configurar esa autoridad en el panel (Autoridades). Avise a la DTIC.';
-                }
+                    $pref('firma_dgda_nombre', 'dgda_nombre'),
+                    $pref('firma_dgda_cedula', 'dgda_cedula'),
+                    $pref('firma_dgda_correo', 'dgda_correo'),
+                    $pref('firma_dgda_cargo', 'dgda_cargo'), true);
             }
             break;
     }

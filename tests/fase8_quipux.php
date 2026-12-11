@@ -49,6 +49,16 @@ $postCon = $base + ['permiso_b' => '1', 'justif_b' => 'necesito ver la bandeja']
 [$fc, $ec] = firFirmantesPorTipo(9, $postCon, $config, 'arconel.gob.ec');
 ok(!$ec && count($fc) === 4, 'cuatro firmantes');
 ok($fc[3]['rol'] === 'dgda', 'el 4º firmante es la DGDA');
+ok($fc[3]['nombre'] === 'Directora DGDA', 'sin override, la DGDA sale del panel (Autoridades)');
+
+echo "== 3b. La DGDA es EDITABLE en el formulario (override del panel) ==\n";
+$postOverride = $postCon + [
+    'firma_dgda_nombre' => 'Catherine Verónica Hidalgo Albán', 'firma_dgda_cedula' => '1710000033',
+    'firma_dgda_correo' => 'catherine.hidalgo@arconel.gob.ec', 'firma_dgda_cargo' => 'Directora DGDA',
+];
+[$fo, $eo] = firFirmantesPorTipo(9, $postOverride, $config, 'arconel.gob.ec');
+ok(!$eo && $fo[3]['nombre'] === 'Catherine Verónica Hidalgo Albán' && $fo[3]['cedula'] === '1710000033',
+   'lo escrito en el formulario reemplaza a la DGDA del panel (no detiene el trámite)');
 
 echo "== 4. Errores de configuración de autoridades ==\n";
 $sinAiq = array_merge($config, ['aiq_correo' => '']);

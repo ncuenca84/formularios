@@ -10,6 +10,12 @@ $titulo = 'Acuerdo de Responsabilidad para la Asignación de Permisos en QUIPUX'
 $permisos = firPermisosQuipux();
 
 $aiqNombre = trim((string)($config['aiq_nombre'] ?? ''));
+$dgda = [
+    'nombre' => (string)($config['dgda_nombre'] ?? ''),
+    'cedula' => (string)($config['dgda_cedula'] ?? ''),
+    'cargo'  => (string)($config['dgda_cargo'] ?? ''),
+    'correo' => (string)($config['dgda_correo'] ?? ''),
+];
 
 renderHeadHtml($titulo, $colorPrimario);
 renderHeader($config, $titulo);
@@ -67,14 +73,14 @@ renderFormErroresYPrevios();
                                 <th style="width:36px"></th><th>Permiso</th><th style="width:48%">Justificación</th>
                             </tr></thead>
                             <tbody>
-                            <?php foreach ($permisos as $k => [$label, $dgda]): ?>
+                            <?php foreach ($permisos as $k => [$label, $reqDgda]): ?>
                                 <tr>
                                     <td class="text-center">
-                                        <input class="form-check-input" type="checkbox" name="permiso_<?= $k ?>" value="1" id="p_<?= $k ?>">
+                                        <input class="form-check-input" type="checkbox" name="permiso_<?= $k ?>" value="1" id="p_<?= $k ?>"<?= $reqDgda ? ' data-dgda="1"' : '' ?>>
                                     </td>
                                     <td>
                                         <label for="p_<?= $k ?>" class="mb-0"><strong><?= strtoupper($k) ?>)</strong> <?= htmlspecialchars($label) ?></label>
-                                        <?php if ($dgda): ?> <span class="badge bg-warning text-dark">Requiere DGDA</span><?php endif; ?>
+                                        <?php if ($reqDgda): ?> <span class="badge bg-warning text-dark">Requiere DGDA</span><?php endif; ?>
                                     </td>
                                     <td>
                                         <input type="text" name="justif_<?= $k ?>" class="form-control form-control-sm"
@@ -95,6 +101,34 @@ renderFormErroresYPrevios();
                                 <li>Validación del Administrador Institucional de Quipux (AIQ)<?= $aiqNombre !== '' ? ': ' . htmlspecialchars($aiqNombre) : '' ?>.</li>
                                 <li>Validación de la Dirección de Gestión Documental y Archivo (DGDA), <strong>solo si</strong> marcó un permiso que la requiere.</li>
                             </ol>
+                        </div>
+
+                        <!-- VALIDACIÓN DGDA (aparece solo si un permiso la requiere) -->
+                        <div class="section-title dgda-sec" style="display:none"><i class="bi bi-archive"></i> VALIDACIÓN — DIRECCIÓN DE GESTIÓN DOCUMENTAL Y ARCHIVO (DGDA)</div>
+                        <div class="dgda-sec" style="display:none">
+                            <p class="text-muted small"><i class="bi bi-info-circle"></i> Uno de los permisos marcados requiere la validación de la DGDA.
+                                Estos datos vienen prellenados con la dirección registrada; si cambió de titular y aún no se actualizó en el
+                                sistema, <strong>corríjalos aquí</strong> para que el enlace de firma llegue a la persona correcta.</p>
+                            <div class="row">
+                                <div class="col-md-5 mb-3">
+                                    <label class="form-label">Apellidos y Nombres</label>
+                                    <input type="text" name="firma_dgda_nombre" class="form-control" value="<?= htmlspecialchars($dgda['nombre']) ?>">
+                                </div>
+                                <div class="col-md-3 mb-3">
+                                    <label class="form-label">Cédula</label>
+                                    <input type="text" name="firma_dgda_cedula" class="form-control" data-solo-numeros maxlength="13" value="<?= htmlspecialchars($dgda['cedula']) ?>">
+                                </div>
+                                <div class="col-md-4 mb-3">
+                                    <label class="form-label">Cargo</label>
+                                    <input type="text" name="firma_dgda_cargo" class="form-control" value="<?= htmlspecialchars($dgda['cargo'] ?: 'Director/a de Gestión Documental y Archivo') ?>">
+                                </div>
+                                <div class="col-md-6 mb-3">
+                                    <label class="form-label">Correo institucional</label>
+                                    <input type="email" name="firma_dgda_correo" class="form-control" value="<?= htmlspecialchars($dgda['correo']) ?>"
+                                           placeholder="nombre.apellido@arconel.gob.ec">
+                                    <small class="text-muted">Ahí le llegará su enlace para firmar en línea.</small>
+                                </div>
+                            </div>
                         </div>
 
                         <!-- JEFE INMEDIATO -->
@@ -134,5 +168,19 @@ renderFormErroresYPrevios();
         </div>
     </div>
 </div>
+
+<script>
+(function () {
+    var dgdaChecks = document.querySelectorAll('input[data-dgda="1"]');
+    var secciones = document.querySelectorAll('.dgda-sec');
+    function actualizar() {
+        var requiere = false;
+        dgdaChecks.forEach(function (c) { if (c.checked) { requiere = true; } });
+        secciones.forEach(function (s) { s.style.display = requiere ? '' : 'none'; });
+    }
+    dgdaChecks.forEach(function (c) { c.addEventListener('change', actualizar); });
+    actualizar();
+})();
+</script>
 
 <?php renderFooterHtml($config['nombre_institucion'] ?? 'ARCONEL'); ?>
