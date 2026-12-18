@@ -15,6 +15,7 @@ $suites = [
     'Firma manual de PDFs (fase 6)' => 'fase6_pdf_libre.php',
     'Robustez de enlaces de firma (fase 7)' => 'fase7_enlaces.php',
     'Formulario 9: permisos QUIPUX (fase 8)' => 'fase8_quipux.php',
+    'Nombre del sello desde el certificado (fase 9)' => 'fase9_sello_cert.php',
 ];
 
 $fallos = 0;

@@ -37,11 +37,11 @@ function firPaginaFirmasHtml(string $codigo, array $firmantes, string $colorPrim
              <div style="position:absolute; left:%.2fpt; top:%.2fpt; width:%.2fpt; text-align:center;
                  font-size:7.5pt; font-weight:bold; color:#333;">%s</div>
              <div style="position:absolute; left:%.2fpt; top:%.2fpt; width:%.2fpt; text-align:center;
-                 font-size:8pt; color:#333;">%s<br>C.C. %s%s</div>',
+                 font-size:8pt; color:#333;">C.C. %s%s</div>',
             $c['left'], $c['top'], $c['w'], $c['h'],
             $c['left'], $c['top'] + $c['h'] + 4, $c['w'], $e(mb_strtoupper($f['etiqueta'] ?? $f['rol'])),
             $c['left'], $c['top'] + $c['h'] + 26, $c['w'],
-            $e($f['nombre']), $e($f['cedula']),
+            $e($f['cedula']),
             !empty($f['cargo']) ? '<br>' . $e($f['cargo']) : ''
         );
     }
@@ -267,14 +267,14 @@ function firTokenProblema(array $firma, array $doc): ?string
     return null;
 }
 
-function firPrepararFirma(array $doc, array $firma): array
+function firPrepararFirma(array $doc, array $firma, ?string $certCn = null): array
 {
     $rects = eqrRectsFirma();
     $signer = new PdfSigner();
     $prep = $signer->preparar(firDocPath($doc['codigo']), firDocStatePath($doc['codigo']), [
-        'nombre' => $firma['nombre'], 'cedula' => $firma['cedula'],
+        'nombre' => eqrNombreParaSello($certCn, (string)$firma['nombre']), 'cedula' => $firma['cedula'],
         'rol' => $firma['rol'], 'rect' => $rects[(int)$firma['orden']]['rect'],
-        'qrMatrix' => eqrQrSelloFirma($firma),
+        'qrMatrix' => eqrQrSelloFirma($firma),   // el QR se mantiene igual
     ]);
     return ['bytesB64' => base64_encode($prep['bytesAFirmar'])];
 }

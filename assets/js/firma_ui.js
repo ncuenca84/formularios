@@ -85,26 +85,33 @@
         if (!clave) { pinta('Escriba la clave de su archivo de firma.', 'error'); return; }
         $('#btnFirmar').disabled = true;
         pintaDetalle([]);
-        pinta('Preparando el documento…', 'info');
-        api('preparar', 'POST').then(function (prep) {
+        pinta('Leyendo su certificado…', 'info');
+        var p12Bytes = null;
+        archivo.arrayBuffer().then(function (buf) {
+            p12Bytes = buf;
+            // Se lee el certificado ANTES de preparar, para que el sello visible
+            // muestre el nombre del certificado (.p12) y no lo tecleado en el formulario.
+            var insp = ArconelFirma.inspeccionar({ p12Bytes: p12Bytes, clave: clave });
+            if (!insp.ok) { throw { msg: insp.mensaje || 'No se pudo leer el certificado.' }; }
+            pinta('Preparando el documento…', 'info');
+            return api('preparar', 'POST', { cert_cn: (insp.certificado && insp.certificado.cn) || '' });
+        }).then(function (prep) {
             if (!prep.ok) { throw { msg: prep.mensaje || 'No se pudo preparar la firma.' }; }
             pinta('Firmando en su navegador (su archivo .p12 y su clave NO se envían a ningún lado)…', 'info');
-            return archivo.arrayBuffer().then(function (p12Bytes) {
-                var datos = Uint8Array.from(atob(prep.bytesB64), function (c) { return c.charCodeAt(0); }).buffer;
-                var res = ArconelFirma.firmar({ p12Bytes: p12Bytes, clave: clave, datos: datos });
-                $('#clave').value = '';
-                clave = null;
-                if (!res.ok) {
-                    var det = [];
-                    if (res.certificado) {
-                        det.push('Certificado: ' + res.certificado.cn);
-                        if (res.certificado.hasta) { det.push('Vigente hasta: ' + String(res.certificado.hasta).slice(0, 10)); }
-                    }
-                    throw { msg: res.mensaje, detalle: det };
+            var datos = Uint8Array.from(atob(prep.bytesB64), function (c) { return c.charCodeAt(0); }).buffer;
+            var res = ArconelFirma.firmar({ p12Bytes: p12Bytes, clave: clave, datos: datos });
+            $('#clave').value = '';
+            clave = null;
+            if (!res.ok) {
+                var det = [];
+                if (res.certificado) {
+                    det.push('Certificado: ' + res.certificado.cn);
+                    if (res.certificado.hasta) { det.push('Vigente hasta: ' + String(res.certificado.hasta).slice(0, 10)); }
                 }
-                pinta('Enviando la firma para la verificación del servidor…', 'info');
-                return api('completar', 'POST', { firmaHex: res.firmaHex });
-            });
+                throw { msg: res.mensaje, detalle: det };
+            }
+            pinta('Enviando la firma para la verificación del servidor…', 'info');
+            return api('completar', 'POST', { firmaHex: res.firmaHex });
         }).then(function (fin) {
             if (!fin) { return; }
             if (!fin.ok) {

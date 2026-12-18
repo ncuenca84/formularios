@@ -300,14 +300,27 @@ function eqrQrSelloFirma(array $firma): array
 }
 
 /** Prepara la firma del firmante de turno. Devuelve bytes a firmar (B64). */
-function eqrPrepararFirma(array $tramite, array $firma): array
+/**
+ * Nombre que se muestra en el SELLO visible de la firma. Viene del CERTIFICADO
+ * (.p12) del firmante —el nombre legal completo—, no de lo que se escribió en el
+ * formulario. Si por algún motivo no llega el nombre del certificado, se usa el
+ * del formulario como respaldo.
+ */
+function eqrNombreParaSello(?string $certCn, string $nombreFormulario): string
+{
+    $cn = preg_replace('/[\x00-\x1F\x7F]+/', ' ', (string)$certCn);
+    $cn = trim((string)preg_replace('/\s+/', ' ', (string)$cn));
+    return $cn !== '' ? mb_substr($cn, 0, 120) : $nombreFormulario;
+}
+
+function eqrPrepararFirma(array $tramite, array $firma, ?string $certCn = null): array
 {
     $rects = eqrRectsFirma();
     $signer = new PdfSigner();
     $prep = $signer->preparar(eqrRutaActaAbs($tramite), eqrActaStatePath($tramite['codigo']), [
-        'nombre' => $firma['nombre'], 'cedula' => $firma['cedula'],
+        'nombre' => eqrNombreParaSello($certCn, (string)$firma['nombre']), 'cedula' => $firma['cedula'],
         'rol' => $firma['rol'], 'rect' => $rects[(int)$firma['orden']]['rect'],
-        'qrMatrix' => eqrQrSelloFirma($firma),
+        'qrMatrix' => eqrQrSelloFirma($firma),   // el QR se mantiene igual
     ]);
     return ['bytesB64' => base64_encode($prep['bytesAFirmar'])];
 }

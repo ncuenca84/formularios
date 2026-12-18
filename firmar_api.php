@@ -73,8 +73,14 @@ switch ($a) {
     case 'preparar':
         if ($_SERVER['REQUEST_METHOD'] !== 'POST') { responder(['ok' => false, 'mensaje' => 'POST requerido'], 405); }
         if ($problema !== null) { responder(['ok' => false, 'mensaje' => $problema], 400); }
+        // El nombre del SELLO visible viene del certificado del firmante (lo lee
+        // el navegador), no de lo que se escribió en el formulario.
+        $bodyPrep = json_decode((string)file_get_contents('php://input'), true) ?: [];
+        $certCn = (string)($bodyPrep['cert_cn'] ?? '');
         try {
-            $prep = $modo === 'eqr' ? eqrPrepararFirma($padre, $firma) : firPrepararFirma($padre, $firma);
+            $prep = $modo === 'eqr'
+                ? eqrPrepararFirma($padre, $firma, $certCn)
+                : firPrepararFirma($padre, $firma, $certCn);
             responder(['ok' => true, 'bytesB64' => $prep['bytesB64']]);
         } catch (Throwable $e) {
             responder(['ok' => false, 'mensaje' => 'Error al preparar la firma: ' . $e->getMessage()], 500);

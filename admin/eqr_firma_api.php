@@ -70,7 +70,8 @@ switch ($a) {
         if ($_SERVER['REQUEST_METHOD'] !== 'POST') { eqrApiResponder(['ok' => false, 'mensaje' => 'POST requerido'], 405); }
         if (!$esTurnoAdmin) { eqrApiResponder(['ok' => false, 'mensaje' => 'No es el turno de la firma del administrador.'], 400); }
         try {
-            $prep = eqrPrepararFirma($tramite, $pendiente);
+            // El nombre del sello visible viene del certificado (lo lee el navegador).
+            $prep = eqrPrepararFirma($tramite, $pendiente, (string)($body['cert_cn'] ?? ''));
             eqrApiResponder(['ok' => true, 'bytesB64' => $prep['bytesB64']]);
         } catch (Throwable $e) {
             eqrApiResponder(['ok' => false, 'mensaje' => 'Error al preparar la firma: ' . $e->getMessage()], 500);

@@ -221,11 +221,11 @@ function eqrActaHtml(array $tramite, array $equipo, array $contrato, array $firm
              <div style="position:absolute; left:%.2fpt; top:%.2fpt; width:%.2fpt; text-align:center;
                  font-size:7.5pt; font-weight:bold; color:#333;">%s</div>
              <div style="position:absolute; left:%.2fpt; top:%.2fpt; width:%.2fpt; text-align:center;
-                 font-size:8pt; color:#333;">%s<br>C.C. %s%s</div>',
+                 font-size:8pt; color:#333;">C.C. %s%s</div>',
             $c['left'], $c['top'], $c['w'], $c['h'],
             $c['left'], $c['top'] + $c['h'] + 4, $c['w'], $e($etiquetas[$n] ?? ''),
             $c['left'], $c['top'] + $c['h'] + 26, $c['w'],
-            $e($f['nombre']), $e($f['cedula']),
+            $e($f['cedula']),
             $f['cargo'] !== '' ? '<br>' . $e($f['cargo']) : ''
         );
     }
@@ -351,11 +351,11 @@ function eqrActaSalidaHtml(array $tramite, array $equipo, array $contrato, array
              <div style="position:absolute; left:%.2fpt; top:%.2fpt; width:%.2fpt; text-align:center;
                  font-size:7.5pt; font-weight:bold; color:#333;">%s</div>
              <div style="position:absolute; left:%.2fpt; top:%.2fpt; width:%.2fpt; text-align:center;
-                 font-size:8pt; color:#333;">%s<br>C.C. %s%s</div>',
+                 font-size:8pt; color:#333;">C.C. %s%s</div>',
             $c['left'], $c['top'], $c['w'], $c['h'],
             $c['left'], $c['top'] + $c['h'] + 4, $c['w'], $e($etiquetas[$n] ?? ''),
             $c['left'], $c['top'] + $c['h'] + 26, $c['w'],
-            $e($f['nombre']), $e($f['cedula']),
+            $e($f['cedula']),
             $f['cargo'] !== '' ? '<br>' . $e($f['cargo']) : ''
         );
     }
