@@ -132,6 +132,7 @@ function eqrHeader(string $titulo, string $activo = ''): void
         'documentos' => ['eqr_documentos.php', 'bi-file-earmark-check', 'Formularios en firma'],
         'importar'  => ['eqr_importar.php', 'bi-upload', 'Importar CSV'],
         'pagos'     => ['eqr_pagos.php', 'bi-cash-coin', 'Actas y pagos'],
+        'reportes'  => ['eqr_reportes.php', 'bi-bar-chart', 'Reportes'],
         'config'    => ['eqr_config.php', 'bi-gear', 'Configuración'],
     ];
     ?>
