@@ -5,8 +5,9 @@
  * toca esta clase y config/mail.php.
  *
  * - SMTP institucional con PHPMailer (STARTTLS).
- * - La configuracion vive en config/mail.php (IGNORADO por Git);
- *   config/mail.example.php muestra el formato sin la clave.
+ * - La configuracion vive en config/mail.php (IGNORADO por Git). Se edita
+ *   desde el panel (Equipos Rentados > Configuracion) o a mano en el
+ *   servidor; config/mail.example.php muestra el formato sin la clave.
  * - Cada envio queda registrado en eqr_notificaciones (enviado o fallido).
  * - Si el correo falla, el tramite NO se pierde: el admin ve el registro
  *   y puede reenviar el enlace.
@@ -20,12 +21,113 @@ use PHPMailer\PHPMailer\Exception as PHPMailerException;
 
 class Notificador
 {
+    private const ARCHIVO = __DIR__ . '/../../config/mail.php';
+
     private ?array $cfg;
 
     public function __construct()
     {
-        $archivo = __DIR__ . '/../../config/mail.php';
-        $this->cfg = is_file($archivo) ? (require $archivo) : null;
+        $cfg = is_file(self::ARCHIVO) ? (require self::ARCHIVO) : null;
+        $this->cfg = is_array($cfg) ? $cfg : null;
+    }
+
+    /** Datos actuales para mostrar en el panel. La clave NUNCA se incluye. */
+    public function datosVisibles(): array
+    {
+        $c = $this->cfg ?? [];
+        return [
+            'host' => (string)($c['host'] ?? ''),
+            'puerto' => (int)($c['puerto'] ?? 587),
+            'seguridad' => ($c['seguridad'] ?? 'tls') === 'ssl' ? 'ssl' : 'tls',
+            'usuario' => (string)($c['usuario'] ?? ''),
+            'remitente' => (string)($c['remitente'] ?? $c['usuario'] ?? ''),
+            'nombre' => (string)($c['nombre'] ?? 'Sistema de Formularios ARCONEL'),
+            'tiene_clave' => ($c['clave'] ?? '') !== '',
+        ];
+    }
+
+    /**
+     * Cambia la cuenta de envio. Antes de guardar se inicia sesion en el
+     * servidor de correo con los datos nuevos: si falla, NO se guarda y sigue
+     * vigente la configuracion anterior.
+     * @return array ['ok'=>bool, 'errores'=>string[]]
+     */
+    public function actualizarConfig(array $d): array
+    {
+        $limpia = fn($k) => trim((string)preg_replace('/[\x00-\x1F\x7F]+/', ' ', (string)($d[$k] ?? '')));
+        $nueva = [
+            'host' => strtolower($limpia('host')),
+            'puerto' => (int)($d['puerto'] ?? 0),
+            'seguridad' => ($d['seguridad'] ?? '') === 'ssl' ? 'ssl' : 'tls',
+            'usuario' => $limpia('usuario'),
+            'clave' => (string)($d['clave'] ?? ''),
+            'remitente' => $limpia('remitente'),
+            'nombre' => $limpia('nombre') ?: 'Sistema de Formularios ARCONEL',
+        ];
+        $errores = [];
+        if (!preg_match('/^[a-z0-9]([a-z0-9.\-]*[a-z0-9])?$/', $nueva['host'])) {
+            $errores[] = 'El servidor de correo no es válido (ej: app.arconel.gob.ec).';
+        }
+        if ($nueva['puerto'] < 1 || $nueva['puerto'] > 65535) { $errores[] = 'El puerto no es válido.'; }
+        if ($nueva['usuario'] === '') { $errores[] = 'Escriba el usuario de la cuenta.'; }
+        if (!filter_var($nueva['remitente'], FILTER_VALIDATE_EMAIL)) {
+            $errores[] = 'El correo remitente no es válido.';
+        }
+        if ($nueva['clave'] === '') {
+            // Clave en blanco = conservar la actual, pero solo para la MISMA
+            // cuenta y servidor: la clave guardada no se manda a otro lado.
+            $actual = $this->datosVisibles();
+            if ($actual['tiene_clave'] && $actual['host'] === $nueva['host']
+                && $actual['usuario'] === $nueva['usuario']) {
+                $nueva['clave'] = (string)$this->cfg['clave'];
+            } else {
+                $errores[] = 'Escriba la clave: es obligatoria al cambiar de cuenta o de servidor.';
+            }
+        }
+        if ($errores) { return ['ok' => false, 'errores' => $errores]; }
+
+        try {
+            $m = $this->conexion($nueva);
+            if (!$m->smtpConnect()) { throw new RuntimeException('el servidor no aceptó la conexión'); }
+            $m->smtpClose();
+        } catch (Throwable $e) {
+            return ['ok' => false, 'errores' => ['No se guardó: no se pudo iniciar sesión en el correo con esos datos ('
+                . $e->getMessage() . '). Sigue vigente la configuración anterior.']];
+        }
+
+        $php = "<?php\n// Escrito desde el panel (Equipos Rentados > Configuracion). NO subir al repositorio.\n"
+             . 'return ' . var_export($nueva + ($this->cfg ?? []), true) . ";\n";
+        // Se escribe aparte y se reemplaza de una vez: nunca queda a medias.
+        // El temporal termina en .php para que jamas se sirva como texto.
+        $tmp = dirname(self::ARCHIVO) . '/mail.tmp.' . bin2hex(random_bytes(6)) . '.php';
+        $mascara = umask(0077);
+        $ok = @file_put_contents($tmp, $php) === strlen($php) && @chmod($tmp, 0640) && @rename($tmp, self::ARCHIVO);
+        umask($mascara);
+        if (!$ok) {
+            @unlink($tmp);
+            return ['ok' => false, 'errores' => ['Los datos son correctos, pero el sistema no tiene permiso para escribir en la carpeta config. '
+                . 'En el servidor ejecute: chown -R arconel:arconel config']];
+        }
+        if (function_exists('opcache_invalidate')) { @opcache_invalidate(self::ARCHIVO, true); }
+        $this->cfg = $nueva + ($this->cfg ?? []);
+        return ['ok' => true, 'errores' => []];
+    }
+
+    /** PHPMailer listo para conectarse con la configuracion dada. */
+    private function conexion(array $c): PHPMailer
+    {
+        $m = new PHPMailer(true);
+        $m->isSMTP();
+        $m->Host = $c['host'];
+        $m->Port = (int)($c['puerto'] ?? 587);
+        $m->SMTPAuth = true;
+        $m->SMTPSecure = ($c['seguridad'] ?? 'tls') === 'ssl'
+            ? PHPMailer::ENCRYPTION_SMTPS : PHPMailer::ENCRYPTION_STARTTLS;
+        $m->Username = $c['usuario'];
+        $m->Password = (string)($c['clave'] ?? '');
+        $m->CharSet = 'UTF-8';
+        $m->Timeout = 20;
+        return $m;
     }
 
     public function configurado(): bool
@@ -46,19 +148,10 @@ class Notificador
         $error = null;
 
         if (!$this->configurado()) {
-            $error = 'SMTP no configurado: cree config/mail.php a partir de config/mail.example.php.';
+            $error = 'SMTP no configurado: complete la cuenta de envío en el panel (Equipos Rentados > Configuración).';
         } else {
             try {
-                $m = new PHPMailer(true);
-                $m->isSMTP();
-                $m->Host = $this->cfg['host'];
-                $m->Port = (int)($this->cfg['puerto'] ?? 587);
-                $m->SMTPAuth = true;
-                $m->SMTPSecure = PHPMailer::ENCRYPTION_STARTTLS;
-                $m->Username = $this->cfg['usuario'];
-                $m->Password = (string)($this->cfg['clave'] ?? '');
-                $m->CharSet = 'UTF-8';
-                $m->Timeout = 20;
+                $m = $this->conexion($this->cfg);
                 $m->setFrom($this->cfg['remitente'] ?? $this->cfg['usuario'],
                             $this->cfg['nombre'] ?? 'Sistema de Formularios ARCONEL');
                 $m->addAddress($para);

@@ -1,11 +1,12 @@
 <?php
-/** Configuracion del modulo: dominio de correo, dias del enlace, URL base y prueba SMTP. */
+/** Configuracion del modulo: dominio de correo, dias del enlace, URL base y cuenta SMTP de envio. */
 require __DIR__ . '/eqr_common.php';
 if (!eqrMigrado()) { header('Location: eqr_migrar.php'); exit; }
 require_once __DIR__ . '/../includes/eqr/Notificador.php';
 
 $db = getDB();
 $resultadoPrueba = null;
+$erroresSmtp = [];
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     eqrCsrfVerificar();
@@ -25,6 +26,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         exit;
     }
 
+    if ($accion === 'guardar_smtp') {
+        $r = (new Notificador())->actualizarConfig($_POST);
+        if ($r['ok']) {
+            // La clave no se registra; solo quien cambio la cuenta y a cual.
+            eqrBitacora(null, null, 'smtp_actualizado', ['host' => trim((string)$_POST['host']),
+                'usuario' => trim((string)$_POST['usuario']), 'remitente' => trim((string)$_POST['remitente'])]);
+            eqrFlash('Cuenta de envío actualizada: el servidor de correo aceptó los datos. Envíe un correo de prueba para confirmar que llega.');
+            header('Location: eqr_config.php');
+            exit;
+        }
+        $erroresSmtp = $r['errores'];
+    }
+
     if ($accion === 'probar_correo') {
         $para = trim((string)($_POST['correo_prueba'] ?? ''));
         if (!filter_var($para, FILTER_VALIDATE_EMAIL)) {
@@ -37,6 +51,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
 $cfg = getAllConfig();
 $notif = new Notificador();
+$smtp = $notif->datosVisibles();
+if ($erroresSmtp) {   // conservar lo tecleado (menos la clave)
+    foreach (['host', 'puerto', 'seguridad', 'usuario', 'remitente', 'nombre'] as $k) {
+        $smtp[$k] = (string)($_POST[$k] ?? '');
+    }
+}
 
 $ultimas = $db->query("SELECT * FROM eqr_notificaciones ORDER BY id DESC LIMIT 15")->fetchAll();
 
@@ -74,18 +94,64 @@ eqrHeader('Configuración del módulo', 'config');
 
 <div class="col-lg-6">
     <div class="card p-4 mb-3">
-        <h6>Correo SMTP institucional</h6>
-        <?php if ($notif->configurado()): ?>
-            <p class="small"><span class="badge bg-success">config/mail.php encontrado</span>
-                El sistema enviará los correos por el SMTP configurado en el servidor.</p>
-        <?php else: ?>
+        <h6>Cuenta que envía los correos</h6>
+        <?php if (!$notif->configurado()): ?>
             <div class="alert alert-warning small">
-                <strong>SMTP sin configurar.</strong> En el servidor, copie
-                <code>config/mail.example.php</code> como <code>config/mail.php</code> y coloque la clave
-                del buzón. Mientras tanto, los trámites funcionan igual pero los correos quedarán
-                registrados como fallidos y usted deberá reenviar los enlaces manualmente.
+                <strong>Correo sin configurar.</strong> Complete los datos de la cuenta. Mientras tanto, los
+                trámites funcionan igual, pero sus correos quedan registrados como fallidos.
             </div>
         <?php endif; ?>
+        <?php if ($erroresSmtp): ?>
+            <div class="alert alert-danger small"><?php foreach ($erroresSmtp as $er): ?><div><?= e($er) ?></div><?php endforeach; ?></div>
+        <?php endif; ?>
+        <form method="post" class="row g-2 mb-4" autocomplete="off">
+            <?= eqrCsrfCampo() ?>
+            <input type="hidden" name="accion" value="guardar_smtp">
+            <div class="col-md-6">
+                <label class="form-label small" for="smtp_remitente">Correo remitente *</label>
+                <input id="smtp_remitente" name="remitente" type="email" class="form-control form-control-sm" required
+                       value="<?= e($smtp['remitente']) ?>">
+                <div class="form-text">El que ven los funcionarios como remitente.</div>
+            </div>
+            <div class="col-md-6">
+                <label class="form-label small" for="smtp_nombre">Nombre del remitente</label>
+                <input id="smtp_nombre" name="nombre" class="form-control form-control-sm" value="<?= e($smtp['nombre']) ?>">
+            </div>
+            <div class="col-md-6">
+                <label class="form-label small" for="smtp_usuario">Usuario de la cuenta *</label>
+                <input id="smtp_usuario" name="usuario" class="form-control form-control-sm" required
+                       value="<?= e($smtp['usuario']) ?>">
+                <div class="form-text">Normalmente, el mismo correo remitente.</div>
+            </div>
+            <div class="col-md-6">
+                <label class="form-label small" for="smtp_clave">Clave de la cuenta</label>
+                <input id="smtp_clave" name="clave" type="password" class="form-control form-control-sm" autocomplete="new-password"
+                       placeholder="<?= $smtp['tiene_clave'] ? 'Guardada (en blanco = no cambiar)' : '' ?>">
+                <div class="form-text">Obligatoria si cambia el usuario o el servidor.</div>
+            </div>
+            <div class="col-md-5">
+                <label class="form-label small" for="smtp_host">Servidor de correo *</label>
+                <input id="smtp_host" name="host" class="form-control form-control-sm" required
+                       placeholder="app.arconel.gob.ec" value="<?= e($smtp['host']) ?>">
+            </div>
+            <div class="col-md-3">
+                <label class="form-label small" for="smtp_puerto">Puerto *</label>
+                <input id="smtp_puerto" name="puerto" type="number" min="1" max="65535" class="form-control form-control-sm" required
+                       value="<?= e((string)$smtp['puerto']) ?>">
+            </div>
+            <div class="col-md-4">
+                <label class="form-label small" for="smtp_seguridad">Seguridad</label>
+                <select id="smtp_seguridad" name="seguridad" class="form-select form-select-sm">
+                    <option value="tls" <?= $smtp['seguridad'] !== 'ssl' ? 'selected' : '' ?>>STARTTLS (587)</option>
+                    <option value="ssl" <?= $smtp['seguridad'] === 'ssl' ? 'selected' : '' ?>>SSL (465)</option>
+                </select>
+            </div>
+            <div class="col-12">
+                <button class="btn btn-success btn-sm"><i class="bi bi-save"></i> Verificar y guardar</button>
+                <div class="form-text">Antes de guardar se inicia sesión en el correo con estos datos. Si falla,
+                    no se cambia nada.</div>
+            </div>
+        </form>
         <form method="post" class="row g-2 align-items-end">
             <?= eqrCsrfCampo() ?>
             <input type="hidden" name="accion" value="probar_correo">

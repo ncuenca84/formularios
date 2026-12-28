@@ -6,6 +6,7 @@
 .env
 *.log
 /config/mail.php
+/config/mail.tmp.*.php
 tools/firma-js/node_modules/
 storage/actas/*
 storage/documentos/*
